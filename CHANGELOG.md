@@ -4,6 +4,23 @@
 
 ---
 
+## [v20261205_v33_gemini_35_models] - 2026-12-05（香港時間）
+
+### 🤖 熱修：遷移停用之 Gemini 2.5 模型至 Gemini 3.5 / 3.8 / 4 現役系列
+
+因應 Google Gemini API 停用 `models/gemini-2.5-flash-lite`（對新用戶回傳不可用錯誤並建議改用 `models/gemini-3.5-flash-lite`），同步升級全站模型清單並建立單一來源自動遷移防呆：
+
+*   **現役模型與預設值（`src/services/geminiService.js`）**
+    *   `DEFAULT_GEMINI_MODEL` 改為 `gemini-3.5-flash-lite`，`GEMINI_MODELS` 更新為 `gemini-3.5-flash-lite`（預設／穩定低延遲）、`gemini-3.8-flash`（進階臨床推理）與 `gemini-4-neon`（深度督導評估）。
+    *   `generationConfig.maxOutputTokens` 由 `4096` 提升至 `8192`，避免支援推理之模型截斷結構化 JSON 回應。
+*   **四層自動遷移防呆（`normalizeGeminiModel()`）**
+    *   於 `state.js` 啟動初值、`router.js` `initApp()`（並回寫 `localStorage`）、`vaultController.js` 備份還原重讀與 `callGeminiAPI()` 唯一網路出口四處共用 `normalizeGeminiModel()`，自動將停用的 `gemini-1.5-*`、`2.0-flash`、`2.5-*`、`3.1-flash-lite`、`3.5-flash` 安全映射至現役對應型號。
+*   **設定頁單一來源（`src/views/settingsView.js`）**
+    *   `<select id="set-model">` 改由 `Object.entries(GEMINI_MODELS)` 動態生成，不再硬編碼過時 `<option>`。
+*   **驗證狀態**：更新 `tests/security_and_core.test.mjs`，`npm run check`（39/39 測試＋DAG 無循環檢查）與 `npm run build` 通過；實機輸入真金鑰發送 Gemini 請求待擁有者於正式網址驗證。
+
+---
+
 ## [v20261205_v32_phase2_design_system] - 2026-12-05（香港時間）
 
 ### 🎨 Phase 2：設計系統語義 Tokens、淺色主題全面修復、單一語系收斂與臨床語域對齊

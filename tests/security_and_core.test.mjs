@@ -20,6 +20,8 @@ import {
 
 import {
   GEMINI_MODELS,
+  DEFAULT_GEMINI_MODEL,
+  normalizeGeminiModel,
   generateClientReply,
   generateSessionReport,
   generateCustomCase,
@@ -170,12 +172,19 @@ test("safeReadStorageJSON never throws on corrupted JSON", () => {
 // 2. Gemini API Gateway Security, Models, Schema & Offline Behaviour
 // ============================================================================
 
-test("GEMINI_MODELS excludes retired gemini-1.5-pro and includes active 2.5 family", () => {
+test("GEMINI_MODELS excludes retired 1.5/2.5 models and includes active Gemini 3.5/3.8/4 lineup", () => {
   assert.equal("gemini-1.5-pro" in GEMINI_MODELS, false);
+  assert.equal("gemini-2.5-flash-lite" in GEMINI_MODELS, false);
+  assert.equal("gemini-2.5-flash" in GEMINI_MODELS, false);
   assert.equal("gemini-3.1-flash-lite" in GEMINI_MODELS, false);
-  assert.equal("gemini-2.5-flash" in GEMINI_MODELS, true);
-  assert.equal("gemini-2.5-flash-lite" in GEMINI_MODELS, true);
-  assert.equal("gemini-2.5-pro" in GEMINI_MODELS, true);
+  assert.equal(DEFAULT_GEMINI_MODEL, "gemini-3.5-flash-lite");
+  assert.equal("gemini-3.5-flash-lite" in GEMINI_MODELS, true);
+  assert.equal("gemini-3.8-flash" in GEMINI_MODELS, true);
+  assert.equal("gemini-4-neon" in GEMINI_MODELS, true);
+  assert.equal(normalizeGeminiModel("gemini-2.5-flash-lite"), "gemini-3.5-flash-lite");
+  assert.equal(normalizeGeminiModel("gemini-2.5-flash"), "gemini-3.5-flash-lite");
+  assert.equal(normalizeGeminiModel("gemini-2.5-pro"), "gemini-4-neon");
+  assert.equal(normalizeGeminiModel("unknown-model"), "gemini-3.5-flash-lite");
 });
 
 test("generateClientReply sends API key in x-goog-api-key header, NEVER in URL query", async () => {
@@ -207,7 +216,7 @@ test("generateClientReply sends API key in x-goog-api-key header, NEVER in URL q
   try {
     const res = await generateClientReply(
       "AIza-SUPER-SECRET-KEY",
-      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
       { name: "阿強", age: 48, gender: "男", health_condition: "中風", previous_job: "司機", family: "已婚", welfare: "傷殘津貼", emotional_state: "抗拒" },
       [],
       "阿強，你好嗎？"
@@ -215,6 +224,7 @@ test("generateClientReply sends API key in x-goog-api-key header, NEVER in URL q
 
     assert.equal(res.reply, "我真係好驚出醜。");
     assert.equal(res.coachHint, "案主出現焦慮，建議反映情緒。");
+    assert.equal(capturedUrl.includes("models/gemini-3.5-flash-lite:generateContent"), true, "Retired 2.5 model must auto-route to gemini-3.5-flash-lite");
     assert.equal(capturedUrl.includes("AIza-SUPER-SECRET-KEY"), false, "API key leaked into URL!");
     assert.equal(capturedUrl.includes("?key="), false, "URL must not use ?key= query param!");
     assert.equal(capturedHeaders["x-goog-api-key"], "AIza-SUPER-SECRET-KEY");
@@ -235,7 +245,7 @@ test("generateClientReply offline mode counts user turns robustly even with odd 
     ]
   };
   const oddHistory = [{ role: "user", text: "第一句" }];
-  const res = await generateClientReply("", "gemini-2.5-flash", mockCase, oddHistory, "第二句");
+  const res = await generateClientReply("", "gemini-3.5-flash-lite", mockCase, oddHistory, "第二句");
   assert.equal(res.reply, "回合二回應");
   assert.equal(res.scripted, true);
 });
@@ -276,16 +286,16 @@ test("All 4 other Gemini endpoints enforce responseSchema and validate returned 
   };
 
   try {
-    const report = await generateSessionReport("KEY", "gemini-2.5-flash", { name: "阿強", health_condition: "中風" }, [{ role: "user", text: "hi" }]);
+    const report = await generateSessionReport("KEY", "gemini-3.5-flash-lite", { name: "阿強", health_condition: "中風" }, [{ role: "user", text: "hi" }]);
     assert.equal(report.scores.empathy, 85);
 
-    const customCase = await generateCustomCase("KEY", "gemini-2.5-flash", { disabilityType: "視障", ageGroup: "30-40", motivationLevel: "低", motivationStage: "前思期" });
+    const customCase = await generateCustomCase("KEY", "gemini-3.5-flash-lite", { disabilityType: "視障", ageGroup: "30-40", motivationLevel: "低", motivationStage: "前思期" });
     assert.equal(customCase.avatar, "👩", "XSS avatar from LLM must be sanitized");
 
-    const quiz = await generateCustomQuiz("KEY", "gemini-2.5-flash", "一段對話");
+    const quiz = await generateCustomQuiz("KEY", "gemini-3.5-flash-lite", "一段對話");
     assert.equal(quiz.questions.length, 1);
 
-    const soap = await generateSoapSuggestions("KEY", "gemini-2.5-flash", [{ role: "user", text: "hi" }]);
+    const soap = await generateSoapSuggestions("KEY", "gemini-3.5-flash-lite", [{ role: "user", text: "hi" }]);
     assert.deepEqual(soap, { S: "s", O: "o", A: "a", P: "p" });
 
     assert.deepEqual(schemasSeen, [true, true, true, true]);

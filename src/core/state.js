@@ -1,12 +1,13 @@
 // RehabCounselor AI - Central Reactive Store & Static Chrome Helpers
 import { MOCK_CASES, TRANSLATIONS } from "../data/mockData.js";
+import { normalizeGeminiModel } from "../services/geminiService.js";
 import { sanitizeUserName, safeReadStorageJSON, safeWriteStorage } from "../utils/sanitize.js";
 
 export const state = {
   activeView: "dashboard",
   theme: "dark",
   apiKey: localStorage.getItem("rehab_gemini_api_key") || "",
-  selectedModel: localStorage.getItem("rehab_selected_model") || "gemini-2.5-flash",
+  selectedModel: normalizeGeminiModel(localStorage.getItem("rehab_selected_model")),
   userName: sanitizeUserName(localStorage.getItem("rehab_user_name") || ""),
   // ADR-0005：自定義個案改由 IndexedDB 保險箱提供，於 hydrateVault() 於開機時非同步注入。
   // 此處僅同步載入內建個案，讓 module 頂層初始化維持同步。
