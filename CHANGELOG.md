@@ -4,6 +4,27 @@
 
 ---
 
+## [v20261205_v30_modular_vite] - 2026-12-05（香港時間）
+
+### 🏗️ 模組化重構（21 支無循環 DAG 模組）與輕量 Vite 建置導入
+
+將原先 8,273 行的單體 `app.js` 與根目錄 `geminiService.js`、`mockData.js` 依領域拆解為清晰、無循環相依（strict DAG）的 ES Modules，並導入輕量 **Vite** 作為純靜態建置與自動內容雜湊工具（維持零後端、零 UI 框架相依）。
+
+*   **全新模組結構（21 支 live JS 模組，0 循環相依）**
+    *   `src/core/`：`state.js`、`record.js`、`router.js`、`vaultController.js`、`speechEngine.js`、`audioSynth.js`、`achievements.js`。
+    *   `src/views/`：`dashboardView.js`、`theoryView.js`、`arenaView.js`、`roleplayView.js`、`icfAssessmentView.js`、`coLearningView.js`、`analyticsView.js`、`settingsView.js`。
+    *   `src/services/geminiService.js`、`src/data/mockData.js`、`src/utils/{db,sanitize,exportReport}.js`、`src/main.js`。
+    *   刪除舊根目錄單體檔 `app.js`、`geminiService.js`、`mockData.js`。
+*   **Vite 建置與自動雜湊**
+    *   新增 `package.json`、`vite.config.js`；更新 `vercel.json` 指定 `framework: "vite"` 與 `outputDirectory: "dist"`，同時保留嚴格 CSP 與安全標頭。
+    *   終結手動 `?v=` 快取戳記，改由 Vite 產出 content-hash 檔名（`dist/assets/index-*.js` / `.css`）。
+*   **自動化測試與 CI 擴充**
+    *   新增 `tests/record_and_architecture.test.mjs`，涵蓋 M7 臨床紀錄推導（`computeCounselorRecord`、`radarPolygonPoints`、`evaluateAchievement`）、語音 JWT／Hex 工具（並修復 `extractGroupIdFromJwt` 缺少 Base64URL padding 補齊的邊界問題）與全站 DAG 無循環檢查；總計 **20 項自動化測試**。
+    *   更新 `.github/workflows/project-checks.yml` 執行 `npm ci` → `check_syntax.py` → `check_project.py` → `npm test` → `npm run build`。
+*   **驗證狀態**：`npm run check`（語法 + 22 檔案依賴解析 + 20/20 單元測試）與 `npm run build`（Vite 260ms 產出 `dist/`）全數通過；實機瀏覽器與真實 API 金鑰端對端驗收仍待擁有者執行。
+
+---
+
 ## [v20261205_v29_p0fix] - 2026-12-05（香港時間）
 
 ### 🛡️ P0 資安止血、資料一致性修復、清理殭屍 `src/` 與自動化測試基線

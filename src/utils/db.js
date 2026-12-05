@@ -1,5 +1,5 @@
 // RehabCounselor AI - IndexedDB Storage Engine (Large-capacity Local Persistence)
-import { sanitizeImportedCase, sanitizeSessionRecord, sanitizeUserName, safeWriteStorage } from "./sanitize.js?v=20261205_v29_p0fix";
+import { sanitizeImportedCase, sanitizeSessionRecord, sanitizeUserName, safeWriteStorage } from "./sanitize.js";
 
 const DB_NAME = "RehabCounselorDB";
 const DB_VERSION = 1;

@@ -173,8 +173,7 @@ if __name__ == '__main__':
         targets = sys.argv[1:]
     else:
         for root, dirs, files in os.walk('.'):
-            if 'node_modules' in root or '.git' in root:
-                continue
+            dirs[:] = [d for d in dirs if d not in ('node_modules', '.git', 'dist')]
             for f in files:
                 if f.endswith('.js'):
                     targets.append(os.path.join(root, f))

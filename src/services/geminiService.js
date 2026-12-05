@@ -1,5 +1,5 @@
 // RehabCounselor AI - Gemini API Client-Side Service (REST Direct Integration)
-import { sanitizeAvatar, sanitizeReport } from "./src/utils/sanitize.js?v=20261205_v29_p0fix";
+import { sanitizeAvatar, sanitizeReport } from "../utils/sanitize.js";
 
 export const GEMINI_MODELS = {
   "gemini-2.5-flash": "Gemini 2.5 Flash (推薦：最新效能與超高速回應)",
@@ -732,5 +732,3 @@ export async function generateSoapSuggestions(apiKey, model, dialogueHistory) {
     throw error;
   }
 }
-
-

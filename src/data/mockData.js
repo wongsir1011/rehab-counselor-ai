@@ -956,6 +956,3 @@ export const TRANSLATIONS = {
     "self_study_status_todo": "Pending"
   }
 };
-
-
-

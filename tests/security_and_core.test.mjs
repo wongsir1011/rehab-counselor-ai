@@ -11,8 +11,6 @@ import {
   escHtml,
   sanitizeAvatar,
   sanitizeUserName,
-  clampScore,
-  sanitizeReport,
   sanitizeImportedCase,
   sanitizeSessionRecord,
   formatSessionNotesForDisplay,
@@ -29,13 +27,12 @@ import {
   generateSoapSuggestions,
   getDailyUsage,
   setDailyCap
-} from "../geminiService.js";
+} from "../src/services/geminiService.js";
 
 import { RehabCounselorDB } from "../src/utils/db.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-// Minimal in-memory localStorage polyfill for Node test environment
 function createMemoryStorage() {
   const store = new Map();
   return {
@@ -54,9 +51,8 @@ globalThis.localStorage = createMemoryStorage();
 
 test("escHtml escapes all HTML & attribute breakout characters", () => {
   const payload = `<img src="x" onerror='alert(1)'> & "quoted"`;
-  const escaped = escHtml(payload);
   assert.equal(
-    escaped,
+    escHtml(payload),
     "&lt;img src=&quot;x&quot; onerror=&#39;alert(1)&#39;&gt; &amp; &quot;quoted&quot;"
   );
   assert.equal(escHtml(null), "");
@@ -131,7 +127,6 @@ test("sanitizeSessionRecord clamps/validates scores and strips malicious backup 
     actionPlanning: 80
   });
 
-  // Malicious string score must invalidate report instead of slipping XSS into DOM
   const xssScoreSession = {
     ...maliciousSession,
     report: {
@@ -145,8 +140,7 @@ test("sanitizeSessionRecord clamps/validates scores and strips malicious backup 
       summary: "ok"
     }
   };
-  const cleanXss = sanitizeSessionRecord(xssScoreSession);
-  assert.equal(cleanXss.report, null);
+  assert.equal(sanitizeSessionRecord(xssScoreSession).report, null);
 });
 
 test("sanitizeUserName removes control characters and caps length", () => {
@@ -160,14 +154,9 @@ test("formatSessionNotesForDisplay shows BOTH SOAP and ICF when both are written
   assert.match(both, /S: 擔憂/);
   assert.match(both, /環境阻礙：樓梯/);
 
-  const soapOnly = formatSessionNotesForDisplay({ soap: "S: 擔憂", icf: "" });
-  assert.equal(soapOnly, "S: 擔憂");
-
-  const icfOnly = formatSessionNotesForDisplay({ soap: "", icf: "環境阻礙" });
-  assert.match(icfOnly, /環境阻礙/);
-
-  const empty = formatSessionNotesForDisplay({ soap: "  ", icf: "" }, "空");
-  assert.equal(empty, "空");
+  assert.equal(formatSessionNotesForDisplay({ soap: "S: 擔憂", icf: "" }), "S: 擔憂");
+  assert.match(formatSessionNotesForDisplay({ soap: "", icf: "環境阻礙" }), /環境阻礙/);
+  assert.equal(formatSessionNotesForDisplay({ soap: "  ", icf: "" }, "空"), "空");
 });
 
 test("safeReadStorageJSON never throws on corrupted JSON", () => {
@@ -245,7 +234,6 @@ test("generateClientReply offline mode counts user turns robustly even with odd 
       { user: "u2", ai_reply: "回合二回應", coach_hint: "回合二提示" }
     ]
   };
-  // Odd history array with 1 user turn (simulating restored/incomplete history)
   const oddHistory = [{ role: "user", text: "第一句" }];
   const res = await generateClientReply("", "gemini-2.5-flash", mockCase, oddHistory, "第二句");
   assert.equal(res.reply, "回合二回應");
@@ -307,7 +295,7 @@ test("All 4 other Gemini endpoints enforce responseSchema and validate returned 
 });
 
 // ============================================================================
-// 3. Vault Backup Privacy & Atomic Restore Verification
+// 3. Vault Backup Privacy & Modular Security Guards
 // ============================================================================
 
 test("buildBackupJSON strictly excludes all API keys and Group ID", () => {
@@ -324,28 +312,33 @@ test("buildBackupJSON strictly excludes all API keys and Group ID", () => {
   assert.equal(json.includes("陳同工"), true);
 });
 
-// ============================================================================
-// 4. Static Security & Repo Hygiene Guards
-// ============================================================================
+test("Modular src/ has zero inline onclick handlers and no regressions on P0 security findings", () => {
+  function walk(dir) {
+    let out = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out = out.concat(walk(full));
+      else if (entry.name.endsWith(".js")) out.push(full);
+    }
+    return out;
+  }
 
-test("app.js has zero inline onclick handlers and no regressions on P0 security findings", () => {
-  const appCode = fs.readFileSync(path.join(ROOT, "app.js"), "utf8");
-  assert.equal(/onclick\s*=\s*["']/.test(appCode), false, "Inline onclick breaks strict CSP script-src 'self'");
-  assert.equal(appCode.includes("mysteryVisual.innerHTML = randomCase.avatar"), false, "Mystery box avatar XSS regression!");
-  assert.equal(appCode.includes("發送請求至: ${targetUrl}"), false, "D8 GroupId plaintext leak regression!");
-  assert.equal(appCode.includes('caseDiagnostic: state.activeCase.diagnostic || ""'), false, "B1 empty caseDiagnostic regression!");
-});
+  const allSrcFiles = walk(path.join(ROOT, "src"));
+  assert.ok(allSrcFiles.length >= 15, "Expected modular src/ layout");
+  assert.equal(fs.existsSync(path.join(ROOT, "app.js")), false, "Legacy root monolith app.js must be removed");
 
-test("Zombie src/ files are cleaned up and vercel.json enforces strict CSP", () => {
-  assert.equal(fs.existsSync(path.join(ROOT, "src/main.js")), false);
-  assert.equal(fs.existsSync(path.join(ROOT, "src/views")), false);
-  assert.equal(fs.existsSync(path.join(ROOT, "src/core")), false);
-  assert.equal(fs.existsSync(path.join(ROOT, "src/utils/db.js")), true);
-  assert.equal(fs.existsSync(path.join(ROOT, "src/utils/sanitize.js")), true);
+  for (const file of allSrcFiles) {
+    const code = fs.readFileSync(file, "utf8");
+    assert.equal(/onclick\s*=\s*["']/.test(code), false, `Inline onclick found in ${file}`);
+    assert.equal(code.includes("mysteryVisual.innerHTML = randomCase.avatar"), false, `Avatar XSS in ${file}`);
+    assert.equal(code.includes("發送請求至: ${targetUrl}"), false, `D8 GroupId leak in ${file}`);
+    assert.equal(code.includes('caseDiagnostic: state.activeCase.diagnostic || ""'), false, `B1 diagnostic bug in ${file}`);
+  }
 
   const vercelCfg = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
-  const headers = vercelCfg.headers[0].headers;
-  const csp = headers.find(h => h.key === "Content-Security-Policy")?.value || "";
+  assert.equal(vercelCfg.framework, "vite");
+  assert.equal(vercelCfg.outputDirectory, "dist");
+  const csp = vercelCfg.headers[0].headers.find(h => h.key === "Content-Security-Policy")?.value || "";
   assert.match(csp, /script-src 'self'/);
   assert.equal(csp.includes("script-src 'self' 'unsafe-inline'"), false);
 });

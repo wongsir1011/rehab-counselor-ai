@@ -3,21 +3,16 @@
 ## Project Overview
 An offline-capable, local-first Single Page Application for clinical rehabilitation counseling simulation and training, integrating ACT, MI, and ICF clinical models in a Hong Kong Cantonese / Traditional Chinese context.
 
-- **Architecture**: Vanilla ES Modules + CSS3 Glassmorphism. **Zero build step** — the files served are the files in the repo.
+- **Architecture**: Modular Vanilla ES Modules (21 acyclic modules under `src/`) + CSS3 Glassmorphism + lightweight **Vite** static bundler (zero UI frameworks, zero backend).
 - **AI**: Google Gemini (structured `responseSchema` output via `geminiService.js`); speech via Web Speech API + MiniMax Neural Cantonese TTS.
 - **Repository**: https://github.com/wongsir1011/rehab-counselor-ai (**public**, verified 2026-10-01)
 - **Deployment**: Vercel, production branch `main` → https://rehab-counselor-ai.vercel.app/
 
 ## ⚠️ Read this before touching anything
 
-**1. Cache-busting stamps are mandatory.** There is no bundler. Browsers cache ES modules aggressively, so a change to `app.js`, `geminiService.js`, `mockData.js`, `index.css`, or `src/utils/db.js` is invisible to users unless you bump the `?v=` query parameter that imports it:
+**1. Asset hashing is handled automatically by Vite.** Production builds (`npm run build`) emit content-hashed bundles into `dist/assets/`, replacing the legacy manual `?v=` query stamps. Do not re-introduce manual `?v=` import stamps.
 
-- `index.html` → `app.js?v=…` and `index.css?v=…`
-- `app.js` top of file → `mockData.js?v=…`, `geminiService.js?v=…`, `src/utils/db.js?v=…`
-
-Format is `vYYYYMMDD_vNN_shortname` (e.g. `v20260827_v18_adr0005`). Forgetting this has bitten this project before — the stamp sat unchanged across a whole refactor.
-
-**2. `src/` now holds only live shared utilities.** The 18 abandoned modularization files (`src/main.js`, `src/views/*`, `src/core/*`, `src/components/*`, …) were removed on 2026-12-05. Only `src/utils/db.js` (IndexedDB vault) and `src/utils/sanitize.js` (shared escaping, allow-list sanitization, safe storage helpers) live under `src/`, and both are actively imported.
+**2. `src/` is now the live modular codebase.** All 21 application modules live under `src/` (`src/main.js`, `src/core/*`, `src/views/*`, `src/services/geminiService.js`, `src/data/mockData.js`, `src/utils/*`) with a strict acyclic dependency graph (verified by `tests/record_and_architecture.test.mjs`). The legacy root monolith (`app.js`, `geminiService.js`, `mockData.js`) has been removed.
 
 **3. The SSOT living docs must be updated with the code.** Authority is split four ways per [ADR-0006](adr/0006-four-pillar-ssot-documentation.md): this file governs agent behaviour, `PRD.md` governs product intent, the code — **described by** `ARCHITECTURE.md` — governs actual behaviour, and `CHANGELOG.md` governs history. A code change without the matching doc update is an incomplete change.
 
@@ -32,16 +27,20 @@ It still deliberately **omits motivational quotes** — interface garnish is not
 ## Key Files
 | File | Role |
 | :--- | :--- |
-| `index.html` | App shell, CDN links, DOM mount points, modal containers |
+| `index.html` | App shell, CDN links, DOM mount points; boots `./src/main.js` and `./index.css` |
 | `index.css` | Design system, themes, animations (~90KB) |
-| `app.js` | Main SPA controller — state, router, all view rendering, audio (~365KB, single file) |
-| `geminiService.js` | AI gateway; prompt engineering, `responseSchema` parsing |
-| `mockData.js` | Clinical ontologies (ACT/MI/ICF), 7 preset cases, `zh-HK` translations |
+| `src/main.js` | Thin entrypoint wiring the 6 views into `router.js` and booting `initApp()` |
+| `src/core/*` | Reactive state, pure record derivation (`record.js`), router, vault controller, speech engine, audio synth, achievements |
+| `src/views/*` | 8 view modules (`dashboardView`, `theoryView`, `arenaView`, `roleplayView`, `icfAssessmentView`, `coLearningView`, `analyticsView`, `settingsView`) |
+| `src/services/geminiService.js` | AI gateway; prompt engineering, `responseSchema` parsing, daily usage cap |
+| `src/data/mockData.js` | Clinical ontologies (ACT/MI/ICF), 7 preset cases, `zh-HK` translations |
 | `src/utils/db.js` | `RehabCounselorDB` — IndexedDB vault, migration, atomic JSON backup/restore |
 | `src/utils/sanitize.js` | Shared XSS escaping, case/session/report allow-list sanitizers, safe localStorage helpers |
-| `vercel.json` | Strict HTTP security headers (CSP `script-src 'self'`, `connect-src` allow-list, frame/referrer guards) |
-| `tests/security_and_core.test.mjs` | Zero-dependency Node unit & security regression tests (`node --test tests/*.test.mjs`) |
-| `check_syntax.py` | Project's own syntax gate — run it before declaring anything done |
+| `src/utils/exportReport.js` | Markdown supervision report exporter |
+| `vercel.json` | Vite deployment config & strict HTTP security headers (CSP `script-src 'self'`, `connect-src` allow-list) |
+| `tests/*.test.mjs` | Zero-dependency Node unit, security & DAG architecture tests (`npm test`) |
+| `vite.config.js` / `package.json` | Lightweight Vite bundler & npm scripts (`dev`, `build`, `test`, `check`) |
+| `check_syntax.py` | Project's own syntax gate — run via `npm run check` |
 
 ## Persistence (ADR-0005)
 Storage is tiered: **session history and custom cases live in IndexedDB**; small settings (API keys, locale, voice, achievements, theory progress) stay in `localStorage`. The vault is read into `state.historySessions` / `state.cases` once during boot (`await hydrateVault()` inside `initApp()`, before the first `switchView`), so every render function can stay synchronous. Writes go through `persistCompletedSession()` / `persistCustomCases()`. See `ARCHITECTURE.md` §6.
@@ -60,14 +59,14 @@ Every change follows the same rhythm, and each step gates the next:
 Milestone plans stay small — one file each, never appended into one large document. `Product_Roadmap.md` links to them.
 
 ## Commands
-Local dev server (no build step needed):
+Local dev server (Vite HMR):
 ```bash
-python3 -m http.server 8000
+npm run dev
 ```
 
-Syntax gate — must pass:
+Full verification gate (syntax + asset resolution + 20 unit/security/DAG tests + production build):
 ```bash
-python3 check_syntax.py
+npm run check && npm run build
 ```
 
 ## Git & deployment workflow
@@ -77,7 +76,7 @@ python3 check_syntax.py
 - Commit messages are Conventional Commits with a Traditional Chinese subject, e.g. `feat(vault): 面談歷史與自定義個案遷移至 IndexedDB…`.
 
 ## Conventions
-1. **No build tools or frameworks.** Keep the vanilla ESM structure unless explicitly asked otherwise.
+1. **Vanilla ESM + lightweight Vite only (no heavy UI frameworks or backend).** Keep modules strictly acyclic (enforced by `tests/record_and_architecture.test.mjs`).
 2. **Language.** UI is Traditional Chinese (`zh-HK`); speech models default to Cantonese (`yue-Hant-HK` on Chrome, `zh-Hant-HK` on Safari).
 3. **Fail loudly, no fake data.** Per the PRD, never substitute canned text for a failed AI response. The only sanctioned mock path is the explicit no-API-key offline demo mode. A previous canned "supervisor hint" fallback was removed for violating this.
 4. **Never put API keys in exported files.** Vault backups deliberately exclude `rehab_gemini_api_key`, `rehab_minimax_api_key`, and `rehab_minimax_group_id` (see `EXPORTABLE_SETTINGS` in `src/utils/db.js`) so a backup can be handed to a supervisor safely.
