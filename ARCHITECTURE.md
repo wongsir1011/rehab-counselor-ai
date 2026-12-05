@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — Phase 1（Milestones 10–12 / PRD v4）完成：鍵盤無障礙與減動偏好（D24）、逐回合督導審計與香港高風險披露演練／真實不確定性模擬（D25/D27/D28）、DB v2 `practice_attempts` 逐題練習紀錄／六枚徽章閉環／可編輯 JSON 教材抽離（D21/D22/D23/D26/D29）；共 23 支無循環 JS 模組 + 4 份 JSON 教材檔、34 項自動化測試通過
+> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — Phase 2（設計系統與淺色主題全面重整、單一語系收斂與臨床語域對齊）完成：`index.css` 建立完整語義表面／邊框／字級 tokens 並清除所有破壞淺色主題的深黑 `!important` 覆寫與行內深色背景、以 AST 清除全站 200+ 處過時 `state.locale === "en"`／`"zh-CN"` 分支（輸出減重 14.8 kB）、全站導覽與文案對齊香港復康輔導語域；39 項自動化測試通過
 
 ---
 
@@ -364,4 +364,4 @@ Two consequences follow directly:
 
 The token layer itself is sound: **32** CSS variables (14 accent, 10 nested surface, 6 text, 6 illustration, 5 card, 4 shadow, 4 background, 1 transition). The problem is not the absence of tokens, it is that half the interface does not go through them.
 
-> Treated as internal engineering, not a milestone: `Product_Roadmap.md` records that this is absorbed into whichever milestone touches a given screen.
+> **Phase 2 進展（2026-12-05）**：已在 `index.css` `:root` 與 `[data-theme="light"]` 建立完整語義表面／邊框／字級 tokens（`--surface-panel`、`--surface-elevated`、`--surface-subtle`、`--surface-input`、`--surface-input-focus`、`--surface-code`、`--surface-modal`、`--surface-drawer`、`--surface-projector`、`--surface-card-front`、`--surface-card-back`、`--surface-bubble-ai-speaking`、`--border-subtle/default/strong`、`--text-xs..2xl`），移除所有破壞淺色主題的深黑 `!important` 覆寫（`.co-projector-panel`、`.co-dialogue-segment-box`、`#radar-recommendation-panel`、`.hud-log-stream`、`.chat-bubble.bubble-ai.is-speaking`）與 `.form-group input`／`.daily-usage-cap-input` 淺色不一致問題，並將全站視圖中硬編碼的深色與半透明白底行內樣式全數改為語義 CSS 變數（`tests/phase2_design_system.test.mjs` 持續守衛）。同時完成 D22 徹底收斂（以 AST 移除全站 200+ 處 `state.locale === "en"`／`"zh-CN"` 死分支）及臨床用語統一。實機瀏覽器深淺雙主題視覺逐頁驗收仍待擁有者確認。

@@ -42,48 +42,95 @@
   --nested-bg-medium: rgba(0, 0, 0, 0.15);
   --nested-bg-dark: rgba(0, 0, 0, 0.22);
   --nested-bg-darkest: rgba(0, 0, 0, 0.3);
+
+  /* Phase 2 Semantic Design System Tokens (Dark Mode) */
+  --surface-panel: rgba(15, 23, 42, 0.78);
+  --surface-elevated: linear-gradient(135deg, rgba(17, 24, 39, 0.92) 0%, rgba(31, 41, 55, 0.96) 100%);
+  --surface-subtle: rgba(15, 23, 42, 0.35);
+  --surface-input: rgba(0, 0, 0, 0.26);
+  --surface-input-focus: rgba(0, 0, 0, 0.42);
+  --surface-code: rgba(10, 15, 28, 0.65);
+  --surface-modal: linear-gradient(135deg, rgba(23, 25, 35, 0.94) 0%, rgba(13, 15, 22, 0.98) 100%);
+  --surface-drawer: linear-gradient(135deg, rgba(20, 24, 38, 0.94) 0%, rgba(10, 12, 18, 0.97) 100%);
+  --surface-projector: rgba(8, 12, 21, 0.85);
+  --surface-card-front: linear-gradient(135deg, rgba(30, 27, 75, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%);
+  --surface-card-back: linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(17, 24, 39, 0.95) 100%);
+  --surface-bubble-ai-speaking: linear-gradient(135deg, rgba(12, 22, 38, 0.85) 0%, rgba(18, 14, 38, 0.85) 100%);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.24);
+
+  /* Phase 2 Typography Scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.84rem;
+  --text-base: 0.95rem;
+  --text-lg: 1.1rem;
+  --text-xl: 1.35rem;
+  --text-2xl: 1.75rem;
 }
 
 [data-theme="light"] {
   /* Light Mode Palette */
   --bg-color: #f8fafc;
-  --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 50%, #cbd5e1 100%);
-  --card-bg: rgba(255, 255, 255, 0.65);
-  --card-border: rgba(0, 0, 0, 0.06);
+  --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #eef2f7 50%, #e2e8f0 100%);
+  --card-bg: rgba(255, 255, 255, 0.82);
+  --card-border: rgba(15, 23, 42, 0.1);
   --text-main: #1e293b;
-  --text-muted: #64748b;
+  --text-muted: #475569;
   --text-bright: #0f172a;
   
   /* Theme-aware Illustration lines for light mode */
-  --illustration-line: rgba(15, 23, 42, 0.12);
-  --illustration-line-faint: rgba(15, 23, 42, 0.05);
+  --illustration-line: rgba(15, 23, 42, 0.14);
+  --illustration-line-faint: rgba(15, 23, 42, 0.06);
   --illustration-bg: #ffffff;
   
   --accent-purple: #6d28d9;
   --accent-purple-glow: rgba(109, 40, 217, 0.15);
-  --accent-cyan: #0891b2;
-  --accent-cyan-glow: rgba(8, 145, 178, 0.15);
-  --shadow-premium: 0 8px 32px 0 rgba(31, 38, 135, 0.08);
+  --accent-cyan: #0e7490;
+  --accent-cyan-glow: rgba(14, 116, 144, 0.15);
+  --accent-green: #059669;
+  --accent-rose: #e11d48;
+  --accent-amber: #b45309;
+  --shadow-premium: 0 8px 32px 0 rgba(15, 23, 42, 0.08);
   --shadow-neon: 0 0 15px rgba(109, 40, 217, 0.1);
 
   /* Nested container background variables for light mode theme compatibility */
-  --nested-bg-faint: rgba(0, 0, 0, 0.015);
-  --nested-bg-light: rgba(0, 0, 0, 0.03);
-  --nested-bg-medium: rgba(0, 0, 0, 0.05);
-  --nested-bg-dark: rgba(0, 0, 0, 0.08);
-  --nested-bg-darkest: rgba(0, 0, 0, 0.12);
+  --nested-bg-faint: rgba(15, 23, 42, 0.02);
+  --nested-bg-light: rgba(15, 23, 42, 0.04);
+  --nested-bg-medium: rgba(15, 23, 42, 0.06);
+  --nested-bg-dark: rgba(15, 23, 42, 0.08);
+  --nested-bg-darkest: rgba(15, 23, 42, 0.11);
+
+  /* Phase 2 Semantic Design System Tokens (Light Mode — Clinical Daylight) */
+  --surface-panel: rgba(255, 255, 255, 0.9);
+  --surface-elevated: linear-gradient(135deg, rgba(255, 255, 255, 0.96) 0%, rgba(241, 245, 249, 0.98) 100%);
+  --surface-subtle: rgba(241, 245, 249, 0.85);
+  --surface-input: rgba(255, 255, 255, 0.94);
+  --surface-input-focus: #ffffff;
+  --surface-code: rgba(241, 245, 249, 0.95);
+  --surface-modal: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.99) 100%);
+  --surface-drawer: linear-gradient(135deg, rgba(255, 255, 255, 0.97) 0%, rgba(241, 245, 249, 0.98) 100%);
+  --surface-projector: rgba(255, 255, 255, 0.94);
+  --surface-card-front: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(238, 242, 255, 0.96) 100%);
+  --surface-card-back: linear-gradient(135deg, rgba(248, 250, 252, 0.98) 0%, rgba(236, 254, 255, 0.96) 100%);
+  --surface-bubble-ai-speaking: linear-gradient(135deg, rgba(236, 254, 255, 0.96) 0%, rgba(245, 243, 255, 0.96) 100%);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-default: rgba(15, 23, 42, 0.14);
+  --border-strong: rgba(15, 23, 42, 0.24);
 }
 
-[data-theme="light"] .form-group input, 
-[data-theme="light"] .form-group select {
-  background: rgba(255, 255, 255, 0.85) !important;
-  color: var(--text-bright) !important;
-  border-color: rgba(0, 0, 0, 0.12) !important;
+.form-group input,
+.form-group select,
+.form-group textarea {
+  background: var(--surface-input);
+  color: var(--text-bright);
+  border-color: var(--border-default);
 }
-[data-theme="light"] .form-group input:focus, 
-[data-theme="light"] .form-group select:focus {
-  background: #ffffff !important;
-  border-color: var(--accent-purple) !important;
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+  background: var(--surface-input-focus);
+  border-color: var(--accent-purple);
 }
 
 /* Reset and Core Styles */
@@ -470,7 +517,7 @@ body {
   font-weight: 700;
   font-size: 0.95rem;
   color: var(--text-bright);
-  background: rgba(11, 15, 25, 0.85);
+  background: var(--surface-elevated);
   padding: 10px;
   border-radius: 50%;
   border: 2px solid var(--accent-purple);
@@ -627,10 +674,10 @@ body {
 
 .icf-drop-zone {
   min-height: 140px;
-  border: 2px dashed rgba(255, 255, 255, 0.1);
+  border: 2px dashed var(--border-default);
   border-radius: 12px;
   padding: 12px;
-  background: rgba(0, 0, 0, 0.1);
+  background: var(--surface-subtle);
   transition: var(--transition-smooth);
 }
 
@@ -716,7 +763,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--surface-subtle);
   border-radius: 12px;
   margin-bottom: 16px;
 }
@@ -839,7 +886,7 @@ body {
 
 .notes-tab-group {
   display: flex;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--surface-subtle);
   border-radius: 8px;
   padding: 4px;
 }
@@ -866,8 +913,8 @@ body {
   flex-grow: 1;
   height: 0;
   min-height: 0;
-  background: rgba(0, 0, 0, 0.15);
-  border: 1px solid var(--card-border);
+  background: var(--surface-input);
+  border: 1px solid var(--border-default);
   border-radius: 8px;
   padding: 10px;
   color: var(--text-bright);
@@ -935,8 +982,8 @@ body {
 }
 
 .form-group input, .form-group select {
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--card-border);
+  background: var(--surface-input);
+  border: 1px solid var(--border-default);
   padding: 10px 14px;
   border-radius: 8px;
   color: var(--text-bright);
@@ -1031,7 +1078,7 @@ body {
 /* Sub-Tab Navigation Pills */
 .theory-sub-tab-group {
   display: flex;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--surface-subtle);
   border-radius: 20px;
   padding: 4px;
   margin: 0 auto 24px auto;
@@ -1109,7 +1156,7 @@ body {
 }
 
 .card-front {
-  background: linear-gradient(135deg, rgba(30, 27, 75, 0.85) 0%, rgba(15, 23, 42, 0.95) 100%);
+  background: var(--surface-card-front);
   backdrop-filter: blur(20px);
 }
 
@@ -1123,7 +1170,7 @@ body {
 }
 
 .card-back {
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(17, 24, 39, 0.95) 100%);
+  background: var(--surface-card-back);
   backdrop-filter: blur(20px);
   transform: rotateY(180deg);
 }
@@ -1206,8 +1253,8 @@ body {
 .defusion-textarea {
   width: 100%;
   min-height: 100px;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid var(--card-border);
+  background: var(--surface-input);
+  border: 1px solid var(--border-default);
   border-radius: 8px;
   padding: 12px;
   color: var(--text-bright);
@@ -1787,7 +1834,7 @@ body {
   width: 100%;
   max-width: 480px;
   height: 120px;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--surface-code);
   border: 1px solid var(--card-border);
   border-radius: 10px;
   padding: 12px 16px;
@@ -1916,7 +1963,7 @@ body {
   gap: 4px;
   height: 24px;
   padding: 0 10px;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--surface-subtle);
   border: 1px solid var(--card-border);
   border-radius: 12px;
   opacity: 0;
@@ -2063,11 +2110,11 @@ body {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  background: linear-gradient(135deg, rgba(17, 24, 39, 0.9) 0%, rgba(31, 41, 55, 0.95) 100%);
+  background: var(--surface-elevated);
   border: 1px solid var(--accent-purple);
   border-radius: 12px;
   padding: 16px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), 0 0 20px rgba(124, 58, 237, 0.25);
+  box-shadow: var(--shadow-premium), 0 0 20px var(--accent-purple-glow);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -2357,13 +2404,13 @@ body {
 }
 
 .popup-content {
-  background: linear-gradient(135deg, rgba(23, 25, 35, 0.85) 0%, rgba(13, 15, 22, 0.95) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--surface-modal);
+  border: 1px solid var(--border-default);
   border-radius: 16px;
   width: 90%;
   max-width: 820px;
   max-height: 85vh;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 30px rgba(124, 58, 237, 0.15);
+  box-shadow: var(--shadow-premium), 0 0 30px var(--accent-purple-glow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2377,11 +2424,11 @@ body {
 
 .popup-header {
   padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: rgba(255, 255, 255, 0.01);
+  background: var(--nested-bg-faint);
 }
 
 .popup-title {
@@ -2461,8 +2508,8 @@ body {
   right: 12px;
   bottom: 12px;
   width: 330px;
-  background: linear-gradient(135deg, rgba(20, 24, 38, 0.9) 0%, rgba(10, 12, 18, 0.95) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: var(--surface-drawer);
+  border: 1px solid var(--border-default);
   border-radius: var(--card-radius);
   z-index: 1000;
   display: flex;
@@ -2548,7 +2595,7 @@ body {
 }
 
 .soap-result-box {
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--surface-subtle);
   border: 1px solid var(--card-border);
   border-radius: 8px;
   padding: 10px;
@@ -2573,7 +2620,7 @@ body {
 }
 
 #voice-fft-canvas {
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--surface-code);
   border: 1px solid rgba(6, 182, 212, 0.3);
   box-shadow: 0 0 10px rgba(6, 182, 212, 0.15);
   transition: all 0.3s ease;
@@ -2666,7 +2713,7 @@ body {
   transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.3s ease, margin-top 0.3s ease;
   opacity: 0;
   margin-top: 0;
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--surface-subtle);
   border-radius: 12px;
   border: 1px solid transparent;
 }
@@ -2701,8 +2748,8 @@ body {
 }
 
 .cyber-filter-select {
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--card-border);
+  background: var(--surface-input);
+  border: 1px solid var(--border-default);
   color: var(--text-bright);
   padding: 8px 12px;
   border-radius: 8px;
@@ -2750,7 +2797,7 @@ body {
 
 /* Holographic preview screen */
 .hologram-preview-screen {
-  background: radial-gradient(circle at center, rgba(6, 182, 212, 0.08) 0%, rgba(0, 0, 0, 0.4) 100%);
+  background: var(--surface-panel);
   border: 1px solid rgba(6, 182, 212, 0.25);
   border-radius: 16px;
   height: 100%;
@@ -2929,21 +2976,19 @@ body {
 /* HUD log stream in Synthesis screen */
 .hud-log-stream {
   width: 100%;
-  background: rgba(0, 0, 0, 0.55) !important;
-  border: 1px solid rgba(6, 182, 212, 0.25) !important;
-  box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.7) !important;
+  background: var(--surface-code);
+  border: 1px solid rgba(6, 182, 212, 0.25);
   border-radius: 8px;
-  font-size: 0.72rem;
-  padding: 10px 14px !important;
-  min-height: 110px !important;
+  font-size: 0.76rem;
+  padding: 10px 14px;
+  min-height: 110px;
   max-height: 140px;
 }
 
 .hud-log-stream p {
-  line-height: 1.5 !important;
-  margin-bottom: 4px !important;
+  line-height: 1.5;
+  margin-bottom: 4px;
   font-family: 'Courier New', monospace;
-  text-shadow: 0 0 4px rgba(6, 182, 212, 0.3);
 }
 
 /* Cyber text decryption styling */
@@ -3072,31 +3117,29 @@ body {
 
 /* 1. Classroom Projector Mode Panel & Elements */
 .co-projector-panel {
-  background: rgba(8, 12, 21, 0.85) !important;
-  border: 2px solid rgba(124, 58, 237, 0.4) !important;
-  box-shadow: 0 0 40px rgba(124, 58, 237, 0.18), var(--shadow-premium) !important;
-  transition: var(--transition-smooth) !important;
+  background: var(--surface-projector);
+  border: 2px solid rgba(124, 58, 237, 0.35);
+  box-shadow: var(--shadow-premium);
+  transition: var(--transition-smooth);
 }
 
 .co-projector-panel:hover {
-  border-color: rgba(6, 182, 212, 0.5) !important;
-  box-shadow: 0 0 50px rgba(6, 182, 212, 0.25), var(--shadow-premium) !important;
+  border-color: rgba(6, 182, 212, 0.5);
+  box-shadow: var(--shadow-premium);
 }
 
 .co-dialogue-segment-box {
-  background: rgba(0, 0, 0, 0.55) !important;
-  border: 2.5px solid rgba(6, 182, 212, 0.4) !important;
-  box-shadow: inset 0 0 16px rgba(6, 182, 212, 0.08), 0 0 20px rgba(6, 182, 212, 0.1) !important;
-  padding: 24px !important;
-  border-radius: 12px !important;
+  background: var(--surface-code);
+  border: 2px solid rgba(6, 182, 212, 0.35);
+  padding: 24px;
+  border-radius: 12px;
 }
 
 .co-dialogue-segment-box pre {
-  font-size: 1.12rem !important;
-  font-weight: 800 !important;
-  color: var(--text-bright) !important;
-  text-shadow: 0 0 2px rgba(255, 255, 255, 0.8), 0 0 8px rgba(6, 182, 212, 0.2) !important;
-  line-height: 1.8 !important;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-bright);
+  line-height: 1.8;
 }
 
 /* Projector-optimized Option Buttons */
@@ -3183,14 +3226,14 @@ body {
 
 /* 4. Dynamic Expert Clinical Advice Drawer Panel */
 #radar-recommendation-panel {
-  background: rgba(10, 15, 30, 0.85) !important;
-  border: 1.5px solid rgba(6, 182, 212, 0.25) !important;
-  box-shadow: inset 0 0 18px rgba(6, 182, 212, 0.06), var(--shadow-premium) !important;
-  backdrop-filter: var(--glass-blur) !important;
-  -webkit-backdrop-filter: var(--glass-blur) !important;
-  border-radius: 12px !important;
-  padding: 18px !important;
-  transition: var(--transition-smooth) !important;
+  background: var(--surface-panel);
+  border: 1.5px solid rgba(6, 182, 212, 0.25);
+  box-shadow: var(--shadow-premium);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-radius: 12px;
+  padding: 18px;
+  transition: var(--transition-smooth);
 }
 
 #radar-recommendation-panel:hover {
@@ -3296,7 +3339,7 @@ body {
 }
 
 .chat-bubble:hover .bubble-replay-btn {
-  color: rgba(255, 255, 255, 0.65) !important;
+  color: var(--text-bright);
 }
 
 .bubble-replay-btn:hover {
@@ -3312,11 +3355,11 @@ body {
 
 /* 3. Immersive Speaking Border and Background Flow for dialogue chat bubble */
 .chat-bubble.bubble-ai.is-speaking {
-  position: relative !important;
-  border: 1.5px solid rgba(6, 182, 212, 0.5) !important;
-  background: linear-gradient(135deg, rgba(12, 22, 38, 0.8) 0%, rgba(18, 14, 38, 0.8) 100%) !important;
-  box-shadow: 0 0 20px rgba(6, 182, 212, 0.25), inset 0 0 12px rgba(6, 182, 212, 0.15) !important;
-  animation: speaking-pulse-border 2.5s infinite alternate ease-in-out !important;
+  position: relative;
+  border: 1.5px solid rgba(6, 182, 212, 0.55);
+  background: var(--surface-bubble-ai-speaking);
+  box-shadow: 0 0 20px var(--accent-cyan-glow);
+  animation: speaking-pulse-border 2.5s infinite alternate ease-in-out;
 }
 
 @keyframes speaking-pulse-border {
@@ -4335,8 +4378,8 @@ body {
   padding: 4px 8px;
   font-size: 0.78rem;
   border-radius: 6px;
-  border: 1px solid var(--card-border);
-  background: var(--nested-bg-medium);
+  border: 1px solid var(--border-default);
+  background: var(--surface-input);
   color: var(--text-bright);
 }
 
@@ -4356,11 +4399,22 @@ body {
   background: rgba(15, 23, 42, 0.12);
 }
 
-/* 註：此處刻意**不**覆寫 .daily-usage-cap-input 的底色。
-   設定頁既有的 `.form-group input` 特異度較高且在兩個主題下都是深底白字
-   （ARCHITECTURE §8 記錄的既有淺色主題問題）。若只把這一個輸入框改成淺色，
-   它會與旁邊的 Gemini 金鑰輸入框長得不一樣 —— 那比一致地沿用既有樣式更糟。
-   整個設定頁的淺色主題屬 §8 的設計系統工作，不在本里程碑範圍。 */
+/* Phase 2: Light-mode surface polish for interactive badges, buttons & speech controls */
+[data-theme="light"] .speech-control-toggle.muted {
+  background: var(--surface-subtle) !important;
+  border-color: var(--border-default) !important;
+  color: var(--text-muted) !important;
+}
+[data-theme="light"] .hologram-preview-screen::before {
+  opacity: 0.12;
+}
+[data-theme="light"] .btn {
+  border-color: var(--border-default);
+}
+[data-theme="light"] .bubble-ai {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: var(--border-default);
+}
 
 /* ==========================================================================
    Milestone 10 / D24: Accessibility, Focus Ring, Skip Link & Reduced Motion

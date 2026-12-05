@@ -642,7 +642,8 @@ export function startVoiceFFT() {
         
         state.audioAnalyser.getByteFrequencyData(dataArray);
         
-        canvasCtx.fillStyle = "rgba(10, 12, 18, 0.45)";
+        const isLightTheme = document.documentElement.getAttribute("data-theme") === "light";
+        canvasCtx.fillStyle = isLightTheme ? "rgba(241, 245, 249, 0.7)" : "rgba(10, 12, 18, 0.45)";
         canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
         
         const barWidth = (canvas.width / bufferLength) * 1.5;

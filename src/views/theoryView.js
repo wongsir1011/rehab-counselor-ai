@@ -17,9 +17,9 @@ export function renderTheoryHub(container) {
     }
   }
 
-  const actLabel = state.locale === "en" ? "Acceptance & Commitment (ACT)" : state.locale === "zh-CN" ? "接纳承诺療法 (ACT)" : "接納承諾療法 (ACT)";
-  const miLabel = state.locale === "en" ? "Motivational Interviewing (MI)" : state.locale === "zh-CN" ? "动机式访谈法 (MI)" : "動機式訪談法 (MI)";
-  const icfLabel = state.locale === "en" ? "Functioning & Disability (ICF)" : state.locale === "zh-CN" ? "国际功能残疾分类 (ICF)" : "國際功能殘疾分類 (ICF)";
+  const actLabel = "接納承諾療法 (ACT)";
+  const miLabel = "動機式訪談法 (MI)";
+  const icfLabel = "國際功能殘疾分類 (ICF)";
 
   container.innerHTML = `
     <!-- Main Theory Navigation Tabs -->
@@ -154,42 +154,34 @@ export function renderACTTab(container) {
       <!-- Detailed clinical framework explanation section -->
       <div class="glass-card" style="margin-top: 20px; padding: 20px;">
         <h4 style="color: var(--accent-purple); font-weight: 800; font-size: 1.05rem; margin-bottom: 8px;">
-          <i class="fa-solid fa-graduation-cap"></i> ${state.locale === "en" ? "ACT Clinical Application Framework: Three Pillars (Open, Aware, Active)" : "ACT 臨床應用深度解析：三大核心支柱 (Open, Aware, Active)"}
+          <i class="fa-solid fa-graduation-cap"></i> ACT 臨床應用深度解析：三大核心支柱 (Open, Aware, Active)
         </h4>
         <p style="font-size: 0.85rem; color: var(--text-main); line-height: 1.6; margin-bottom: 12px;">
-          ${state.locale === "en" 
-            ? "Acceptance & Commitment Therapy (ACT) works through the Hexaflex. These six processes are integrated into three key pillars to help clients build 'Psychological Flexibility':" 
-            : "接納承諾療法 (ACT) 透過六角形架構 (Hexaflex) 運作，這六大歷程並非獨立運作，而是互相交織，統合成三大核心支柱，協助面臨嚴重身體功能受損或創傷的案主重塑「心理彈性」："}
+          接納承諾療法 (ACT) 透過六角形架構 (Hexaflex) 運作，這六大歷程並非獨立運作，而是互相交織，統合成三大核心支柱，協助面臨嚴重身體功能受損或創傷的案主重塑「心理彈性」：
         </p>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 8px;">
-          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+          <div style="background: var(--surface-subtle); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
             <h5 style="color: #ff6b6b; font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
-              ${state.locale === "en" ? "1. Open - Acceptance & Defusion" : "1. 開放 (Open) - 接納與解離"}
+              1. 開放 (Open) - 接納與解離
             </h5>
             <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
-              ${state.locale === "en"
-                ? "<b>Acceptance</b> and <b>Cognitive Defusion</b> form the 'Open' pillar. In vocational rehab, clients often fuse with self-defeating thoughts (e.g. 'I am useless after stroke'). Defusion helps them distance from these thoughts, creating space for choice."
-                : "<b>接納 (Acceptance)</b> 與 <b>認知解離 (Defusion)</b> 構成「開放」支柱。在職業復康中，案主常經歷「我跛左就係廢人」的認知融合，或試圖以不外出工作來逃避尷尬（經驗性逃避）。同工須引導案主容許痛楚或障礙想法存在，並與這些挫敗想法拉開距離，為下一步創造彈性空間。"}
+              <b>接納 (Acceptance)</b> 與 <b>認知解離 (Defusion)</b> 構成「開放」支柱。在職業復康中，案主常經歷「我跛左就係廢人」的認知融合，或試圖以不外出工作來逃避尷尬（經驗性逃避）。同工須引導案主容許痛楚或障礙想法存在，並與這些挫敗想法拉開距離，為下一步創造彈性空間。
             </p>
           </div>
-          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+          <div style="background: var(--surface-subtle); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
             <h5 style="color: #fcc419; font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
-              ${state.locale === "en" ? "2. Aware - Present Moment & Self-as-Context" : "2. 覺察 (Aware) - 關注當下與觀察自我"}
+              2. 覺察 (Aware) - 關注當下與觀察自我
             </h5>
             <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
-              ${state.locale === "en"
-                ? "<b>Present Moment Awareness</b> and <b>Self-as-Context</b> form the 'Aware' pillar. Clients often fixate on their past glory or dread the future. Bringing them back to the sensory here-and-now helps establish a wider perspective of the self beyond physical disability."
-                : "<b>關注當下 (Present Moment)</b> 與 <b>觀察自我 (Self as Context)</b> 構成「覺察」支柱。創傷案主常反覆回想「中風前的輝煌」，或災難化「未來的面試被笑」。同工須將案主拉回此時此刻的感官覺察，並建立一個更寬廣的觀察者平台，理解「我的身體有缺損，但我仍然是那個能容納所有經驗的完整生命」。"}
+              <b>關注當下 (Present Moment)</b> 與 <b>觀察自我 (Self as Context)</b> 構成「覺察」支柱。創傷案主常反覆回想「中風前的輝煌」，或災難化「未來的面試被笑」。同工須將案主拉回此時此刻的感官覺察，並建立一個更寬廣的觀察者平台，理解「我的身體有缺損，但我仍然是那個能容納所有經驗的完整生命」。
             </p>
           </div>
-          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+          <div style="background: var(--surface-subtle); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
             <h5 style="color: #20c997; font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
-              ${state.locale === "en" ? "3. Active - Values & Committed Action" : "3. 主動 (Active) - 價值觀與承諾行動"}
+              3. 主動 (Active) - 價值觀與承諾行動
             </h5>
             <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
-              ${state.locale === "en"
-                ? "<b>Values</b> and <b>Committed Action</b> form the 'Active' pillar. This is the ultimate goal of rehab. We clarify the client's values (e.g. responsibility for family) and translate them into tiny, gradual, committed steps, carrying their pain forward."
-                : "<b>價值觀 (Values)</b> 與 <b>承諾行動 (Committed Action)</b> 構成「主動」支柱。這是復康的終點。同工須協助案主澄清其深層的核心價值（如「對家庭的責任」），並將這些價值轉化為微小、漸進、可量化的行動計劃（如「下週去登記 ERB 體驗課程」），帶著殘疾或痛楚繼續前行。"}
+              <b>價值觀 (Values)</b> 與 <b>承諾行動 (Committed Action)</b> 構成「主動」支柱。這是復康的終點。同工須協助案主澄清其深層的核心價值（如「對家庭的責任」），並將這些價值轉化為微小、漸進、可量化的行動計劃（如「下週去登記 ERB 體驗課程」），帶著殘疾或痛楚繼續前行。
             </p>
           </div>
         </div>
@@ -439,7 +431,7 @@ export function renderACTNodeDetail() {
       </div>
       <p style="font-size:0.92rem; color:var(--text-main); line-height:1.5;">${nodeInfo.desc}</p>
       
-      <div style="background:rgba(255,255,255,0.03); border-radius:8px; padding:12px; border-left:3px solid ${nodeInfo.color}; margin-bottom:10px;">
+      <div style="background:var(--surface-subtle); border-radius:8px; padding:12px; border-left:3px solid ${nodeInfo.color}; margin-bottom:10px;">
         <h5 style="color:${nodeInfo.color}; font-size:0.8rem; font-weight:700; text-transform:uppercase; margin-bottom:4px;"><i class="fa-solid fa-comment"></i> 香港職業復康對話範例：</h5>
         <p style="font-size:0.85rem; font-style:italic; color:var(--text-bright); line-height:1.4;">${nodeInfo.hk_example}</p>
       </div>
@@ -489,35 +481,33 @@ export function renderMITab(container) {
         <!-- Additional Deep Clinical Theory for MI -->
         <div class="glass-card" style="margin-top: 20px; padding: 20px;">
           <h4 style="color: var(--accent-amber); font-weight: 800; font-size: 1.05rem; margin-bottom: 8px;">
-            <i class="fa-solid fa-graduation-cap"></i> ${state.locale === "en" ? "MI Clinical Framework: Eliciting Change Talk & DARN-CAT Model" : "MI 臨床應用深度解析：引發改變談話與 DARN-CAT 模型"}
+            <i class="fa-solid fa-graduation-cap"></i> MI 臨床應用深度解析：引發改變談話與 DARN-CAT 模型
           </h4>
           <p style="font-size: 0.85rem; color: var(--text-main); line-height: 1.6; margin-bottom: 12px;">
-            ${state.locale === "en"
-              ? "Motivational Interviewing focuses on moving the client from resistance to change. The core technique is to notice, elicit, and reinforce 'Change Talk'. We use the DARN-CAT classification to evaluate the client's readiness:"
-              : "動機式訪談法 (MI) 的精髓在於引導案主從阻抗走向承諾。同工的核心任務是識別並引發案主的「改變談話 (Change Talk)」。臨床上可以使用 DARN-CAT 結構來評估案主改變的準備狀態："}
+            動機式訪談法 (MI) 的精髓在於引導案主從阻抗走向承諾。同工的核心任務是識別並引發案主的「改變談話 (Change Talk)」。臨床上可以使用 DARN-CAT 結構來評估案主改變的準備狀態：
           </p>
           
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 8px;">
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+            <div style="background: var(--surface-subtle); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
               <h5 style="color: var(--accent-amber); font-weight: 700; font-size: 0.88rem; margin-bottom: 6px;">
-                ${state.locale === "en" ? "DARN (Preparatory Change Talk)" : "DARN (準備性改變談話 - 蓄勢待發)"}
+                DARN (準備性改變談話 - 蓄勢待發)
               </h5>
               <ul style="font-size: 0.78rem; color: var(--text-muted); padding-left: 14px; line-height: 1.5; margin: 0; list-style-type: disc;">
-                <li><b>Desire (願望)</b>: ${state.locale === "en" ? "'I want to find a stable job...'" : "「我想搵到一份穩定嘅工作...」"}</li>
-                <li><b>Ability (能力)</b>: ${state.locale === "en" ? "'I can use voice typing...'" : "「如果可以用廣東話語音輸入，我諗我都做到...」"}</li>
-                <li><b>Reasons (理由)</b>: ${state.locale === "en" ? "'I want to support my kids...'" : "「我想供仔女讀書，盡番老豆責任...」"}</li>
-                <li><b>Need (需要)</b>: ${state.locale === "en" ? "'I must leave the house...'" : "「我唔可以再匿喺房，我需要重投社會...」"}</li>
+                <li><b>Desire (願望)</b>: 「我想搵到一份穩定嘅工作...」</li>
+                <li><b>Ability (能力)</b>: 「如果可以用廣東話語音輸入，我諗我都做到...」</li>
+                <li><b>Reasons (理由)</b>: 「我想供仔女讀書，盡番老豆責任...」</li>
+                <li><b>Need (需要)</b>: 「我唔可以再匿喺房，我需要重投社會...」</li>
               </ul>
             </div>
             
-            <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+            <div style="background: var(--surface-subtle); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
               <h5 style="color: var(--accent-green); font-weight: 700; font-size: 0.88rem; margin-bottom: 6px;">
-                ${state.locale === "en" ? "CAT (Mobilizing Change Talk)" : "CAT (行動性改變談話 - 跨步邁出)"}
+                CAT (行動性改變談話 - 跨步邁出)
               </h5>
               <ul style="font-size: 0.78rem; color: var(--text-muted); padding-left: 14px; line-height: 1.5; margin: 0; list-style-type: disc;">
-                <li><b>Commitment (承諾)</b>: ${state.locale === "en" ? "'I will register for the ERB course...'" : "「我下星期會去登記報讀 ERB 體驗課程...」"}</li>
-                <li><b>Activation (啟動)</b>: ${state.locale === "en" ? "'I am ready to fill out the form today...'" : "「我今日已經準備好填妥呢張就業評估表...」"}</li>
-                <li><b>Taking Steps (採取行動)</b>: ${state.locale === "en" ? "'I practiced speech input at home...'" : "「我尋日喺屋企試過用手機用語音打字，真係得...」"}</li>
+                <li><b>Commitment (承諾)</b>: 「我下星期會去登記報讀 ERB 體驗課程...」</li>
+                <li><b>Activation (啟動)</b>: 「我今日已經準備好填妥呢張就業評估表...」</li>
+                <li><b>Taking Steps (採取行動)</b>: 「我尋日喺屋企試過用手機用語音打字，真係得...」</li>
               </ul>
             </div>
           </div>
@@ -737,7 +727,7 @@ export function renderMITab(container) {
             ${gameData.stage ? `<span class="tag tag-cyan" style="font-size:0.72rem;">動機階段：${escHtml(gameData.stage)}</span>` : ""}
           </div>
           <div style="display:flex; align-items:center; gap:8px;">
-            <div style="width:120px; background:rgba(255,255,255,0.06); height:8px; border-radius:4px; overflow:hidden;">
+            <div style="width:120px; background:var(--nested-bg-dark); height:8px; border-radius:4px; overflow:hidden;">
               <div style="width:${(state.miGameIndex / activeDeck.length) * 100}%; background:var(--accent-green); height:100%; transition:width 0.4s ease;"></div>
             </div>
             <span style="font-size:0.9rem; font-weight:800; color:var(--accent-green);">累積積分：${state.miGameScore} 分</span>
@@ -899,32 +889,26 @@ export function renderICFTab(container) {
       <!-- Detailed clinical framework explanation section -->
       <div class="glass-card" style="margin-top: 20px; padding: 20px;">
         <h4 style="color: var(--accent-cyan); font-weight: 800; font-size: 1.05rem; margin-bottom: 8px;">
-          <i class="fa-solid fa-graduation-cap"></i> ${state.locale === "en" ? "ICF Biopsychosocial Framework in Vocational Rehabilitation" : "ICF 全人評估模型與職業復康臨床整合"}
+          <i class="fa-solid fa-graduation-cap"></i> ICF 全人評估模型與職業復康臨床整合
         </h4>
         <p style="font-size: 0.85rem; color: var(--text-main); line-height: 1.6; margin-bottom: 12px;">
-          ${state.locale === "en"
-            ? "The WHO ICF (International Classification of Functioning, Disability and Health) shifts focus from 'disability as a disease' to 'functioning as a biopsychosocial dynamic'. In vocational counseling, it acts as a diagnostic bridge:"
-            : "世界衛生組織的 ICF (國際功能、殘疾和健康分類) 徹底改變了傳統醫學模式，不再將殘疾僅視為「個人的疾病」，而是視為「生理-心理-社會」之間的動態平衡。在職業輔導中，它是評估的核心骨架："}
+          世界衛生組織的 ICF (國際功能、殘疾和健康分類) 徹底改變了傳統醫學模式，不再將殘疾僅視為「個人的疾病」，而是視為「生理-心理-社會」之間的動態平衡。在職業輔導中，它是評估的核心骨架：
         </p>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 8px;">
-          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+          <div style="background: var(--surface-subtle); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
             <h5 style="color: var(--accent-cyan); font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
-              ${state.locale === "en" ? "1. Bridging Capacity and Performance" : "1. 銜接「個人活動能力」與「社會參與表現」"}
+              1. 銜接「個人活動能力」與「社會參與表現」
             </h5>
             <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
-              ${state.locale === "en"
-                ? "ICF distinguishes between <b>Capacity</b> (what a client can do in a standardized test room) and <b>Performance</b> (what they actually do in real life). If capacity is high but performance is low, environmental barriers (e.g. lack of ramp, employer bias) are likely the cause. Our job is to target and remove those barriers."
-                : "ICF 區分了<b>個人活動能力 (Capacity)</b>（如案主在標準治療室中單手可以打字）與<b>社會參與表現 (Performance)</b>（如案主在真實辦公室的表現）。若能力高而表現低，說明環境存在阻礙（如無障礙設施不足或僱主偏見），這正是復康同工需要攻堅的焦點。"}
+              ICF 區分了<b>個人活動能力 (Capacity)</b>（如案主在標準治療室中單手可以打字）與<b>社會參與表現 (Performance)</b>（如案主在真實辦公室的表現）。若能力高而表現低，說明環境存在阻礙（如無障礙設施不足或僱主偏見），這正是復康同工需要攻堅的焦點。
             </p>
           </div>
-          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+          <div style="background: var(--surface-subtle); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
             <h5 style="color: var(--accent-amber); font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
-              ${state.locale === "en" ? "2. Balancing Barriers and Facilitators" : "2. 評估「阻礙因子」與「促進因子」"}
+              2. 評估「阻礙因子」與「促進因子」
             </h5>
             <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
-              ${state.locale === "en"
-                ? "Environmental and personal factors can act as barriers or facilitators. E.g., a HK government subsidy of up to $40,000 for job accommodation is a major facilitator. Leveraging facilitators (e.g. assistive technology, ERB courses) helps bridge the deficit in body structures."
-                : "環境與個人因素兼具雙重屬性。例如，香港在職改裝資助最高4萬港元、復康巴士等即為強大的「環境促進因子」。同工在撰寫 SOAP 計劃時，應積極調配促進因子來代償案主身體功能（如中風偏癱、聽力受損）帶來的局限。"}
+              環境與個人因素兼具雙重屬性。例如，香港在職改裝資助最高4萬港元、復康巴士等即為強大的「環境促進因子」。同工在撰寫 SOAP 計劃時，應積極調配促進因子來代償案主身體功能（如中風偏癱、聽力受損）帶來的局限。
             </p>
           </div>
         </div>
@@ -1069,11 +1053,11 @@ export function renderICFTab(container) {
               <span style="font-size:0.85rem; color:var(--text-muted); font-weight:600;">選擇模擬案主：</span>
               <select id="icf-case-selector" class="glass-select" style="background: var(--nested-bg-darkest); border:1px solid var(--card-border); border-radius:6px; color:var(--text-bright); padding:4px 8px; font-size:0.82rem; cursor:pointer;">
                 ${state.cases.map(c => `
-                  <option value="${escHtml(c.id)}" ${c.id === selectedCase.id ? 'selected' : ''}>${escHtml(c.name)} (${escHtml(c.gender)}性，${escHtml(c.age)}歲，${escHtml(state.locale === 'en' ? c.previous_job : (c.previous_job_zh || c.previous_job))})</option>
+                  <option value="${escHtml(c.id)}" ${c.id === selectedCase.id ? 'selected' : ''}>${escHtml(c.name)} (${escHtml(c.gender)}性，${escHtml(c.age)}歲，${escHtml(c.previous_job_zh || c.previous_job)})</option>
                 `).join("")}
               </select>
             </div>
-            <p style="font-size:0.8rem; color:var(--text-muted); margin-top:6px;">當前案主特徵：${escHtml(selectedCase.gender)}性，${escHtml(selectedCase.age)}歲，${escHtml(state.locale === 'en' ? selectedCase.previous_job : (selectedCase.previous_job_zh || selectedCase.previous_job))}</p>
+            <p style="font-size:0.8rem; color:var(--text-muted); margin-top:6px;">當前案主特徵：${escHtml(selectedCase.gender)}性，${escHtml(selectedCase.age)}歲，${escHtml(selectedCase.previous_job_zh || selectedCase.previous_job)}</p>
           </div>
           
           <div style="display:flex; align-items:center; gap:12px;">
@@ -1081,7 +1065,7 @@ export function renderICFTab(container) {
               <span style="font-size:0.9rem; font-weight:800; color:var(--accent-cyan);">診斷評估得分：${state.icfSandboxScore} 分</span>
               <div style="font-size:0.72rem; color:var(--text-muted);">答對一項 +10分</div>
             </div>
-            <button class="btn btn-circle" id="reset-icf-sandbox-btn" style="width:34px; height:34px; background:rgba(255,255,255,0.04);" title="重設沙盒">
+            <button class="btn btn-circle" id="reset-icf-sandbox-btn" style="width:34px; height:34px; background:var(--surface-subtle);" title="重設沙盒">
               <i class="fa-solid fa-arrows-rotate"></i>
             </button>
           </div>
@@ -1090,7 +1074,7 @@ export function renderICFTab(container) {
         <!-- Supervisor AI Status Banner -->
         <div role="status" aria-live="polite" style="background:${
           state.icfSandboxStatusType === 'success' ? 'rgba(16, 185, 129, 0.06)' :
-          state.icfSandboxStatusType === 'error' ? 'rgba(244, 63, 94, 0.06)' : 'rgba(255,255,255,0.02)'
+          state.icfSandboxStatusType === 'error' ? 'rgba(244, 63, 94, 0.08)' : 'var(--surface-subtle)'
         }; border-left: 4px solid ${
           state.icfSandboxStatusType === 'success' ? 'var(--accent-green)' :
           state.icfSandboxStatusType === 'error' ? 'var(--accent-rose)' : 'var(--accent-cyan)'
@@ -1149,7 +1133,7 @@ export function renderICFTab(container) {
                 
                 <!-- Zone 1: Health Condition -->
                 <div class="glass-card icf-drop-zone" data-zone="health_condition" style="min-height:150px; padding:12px;">
-                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-rose); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
+                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-rose); border-bottom:1px solid var(--border-subtle); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-notes-medical"></i> 健康狀況
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
@@ -1163,7 +1147,7 @@ export function renderICFTab(container) {
 
                 <!-- Zone 2: Body Functions -->
                 <div class="glass-card icf-drop-zone" data-zone="body_functions" style="min-height:150px; padding:12px;">
-                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-purple); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
+                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-purple); border-bottom:1px solid var(--border-subtle); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-stethoscope"></i> 身體功能與結構
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
@@ -1177,7 +1161,7 @@ export function renderICFTab(container) {
 
                 <!-- Zone 3: Activities -->
                 <div class="glass-card icf-drop-zone" data-zone="activities" style="min-height:150px; padding:12px;">
-                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-cyan); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
+                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-cyan); border-bottom:1px solid var(--border-subtle); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-wheelchair"></i> 個人活動 (Capacity)
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
@@ -1191,7 +1175,7 @@ export function renderICFTab(container) {
 
                 <!-- Zone 4: Participation -->
                 <div class="glass-card icf-drop-zone" data-zone="participation" style="min-height:150px; padding:12px;">
-                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-green); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
+                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-green); border-bottom:1px solid var(--border-subtle); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-briefcase"></i> 社會參與 (Performance)
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
@@ -1205,7 +1189,7 @@ export function renderICFTab(container) {
 
                 <!-- Zone 5: Environmental Factors -->
                 <div class="glass-card icf-drop-zone" data-zone="environmental_factors" style="min-height:150px; padding:12px;">
-                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-amber); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
+                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-amber); border-bottom:1px solid var(--border-subtle); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-building-columns"></i> 環境因素 (促進/阻礙)
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
@@ -1219,12 +1203,12 @@ export function renderICFTab(container) {
 
                 <!-- Zone 6: Personal Factors -->
                 <div class="glass-card icf-drop-zone" data-zone="personal_factors" style="min-height:150px; padding:12px;">
-                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--text-muted); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
+                  <h4 style="font-size:0.85rem; font-weight:800; color:var(--text-muted); border-bottom:1px solid var(--border-subtle); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-user"></i> 個人背景因素
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
                     ${state.icfSandboxFactors.filter(f => f.mappedZone === 'personal_factors').map(f => `
-                      <span class="spring-snapped" style="font-size:0.75rem; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.15); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
+                      <span class="spring-snapped" style="font-size:0.75rem; background:var(--surface-subtle); border:1px solid var(--border-default); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
                         <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${escHtml(f.text)}
                       </span>
                     `).join("")}

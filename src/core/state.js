@@ -148,20 +148,20 @@ export function updateStaticUIStrings() {
 
   const logoTextPara = document.querySelector(".logo-text p");
   if (logoTextPara) {
-    logoTextPara.textContent = state.locale === "en" ? "Vocational Rehab Platform" : state.locale === "zh-CN" ? "复康培训平台" : "復康培訓平台";
+    logoTextPara.textContent = "復康培訓平台";
   }
 
   const namePara = document.querySelector(".user-info .name");
   const rolePara = document.querySelector(".user-info .role");
   if (namePara) {
-    const baseName = state.locale === "en" ? "Vocational Rehab Staff" : "職業復康同工";
+    const baseName = "職業復康同工";
     if (state.userName) {
       namePara.textContent = `${baseName} (${state.userName})`;
     } else {
       namePara.textContent = baseName;
     }
   }
-  if (rolePara) rolePara.textContent = state.locale === "en" ? "HKSR Centre" : "香港復康會中心";
+  if (rolePara) rolePara.textContent = "香港復康會中心";
 
   updateApiBadge();
 }

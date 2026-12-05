@@ -65,7 +65,7 @@ Local dev server (Vite HMR):
 npm run dev
 ```
 
-Full verification gate (syntax + asset resolution + 34 unit/security/DAG/PRD-v4 tests + production build):
+Full verification gate (syntax + asset resolution + 39 unit/security/DAG/PRD-v4/design-system tests + production build):
 ```bash
 npm run check && npm run build
 ```

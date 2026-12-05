@@ -96,7 +96,7 @@ export const PRACTICE_SUPPORT_NOTICE = "以上為 AI 練習回饋，非督導評
 export const PRACTICE_SUPPORT_NOTICE_EN = "AI practice feedback, not a supervisory assessment. Clinical judgement rests with a human supervisor.";
 
 export function practiceSupportNoticeText() {
-  return state.locale === "en" ? PRACTICE_SUPPORT_NOTICE_EN : PRACTICE_SUPPORT_NOTICE;
+  return PRACTICE_SUPPORT_NOTICE;
 }
 
 export function practiceSupportNoticeHTML(extraStyle) {

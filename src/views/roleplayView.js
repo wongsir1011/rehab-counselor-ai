@@ -96,7 +96,7 @@ export function startRoleplaySession(selectedCase) {
       <div class="dialogue-panel">
         
         <!-- Case Info Header & System Speech Helper Notice -->
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; background:rgba(255,255,255,0.03); padding:8px 16px; border-radius:10px; border:1px solid var(--card-border);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; background:var(--surface-subtle); padding:8px 16px; border-radius:10px; border:1px solid var(--card-border);">
           <div style="display:flex; align-items:center; gap:8px;">
             <span style="font-size:1.5rem;" id="rp-active-avatar" class="active-rp-avatar">${escHtml(selectedCase.avatar)}</span>
             <div>
@@ -189,7 +189,7 @@ export function startRoleplaySession(selectedCase) {
               ${!state.apiKey ? `<span id="rp-coach-demo-badge" style="font-size:0.66rem; font-weight:800; letter-spacing:0.3px; color:var(--accent-amber, #f59e0b); background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.4); padding:2px 7px; border-radius:5px; white-space:nowrap;"><i class="fa-solid fa-clapperboard"></i> 示範劇本</span>` : ""}
             </div>
             <button class="btn btn-primary" id="rp-show-coach-hint-btn" style="padding:4px 8px; font-size:0.7rem; display:flex; align-items:center; gap:4px; height:auto; background:var(--accent-purple);">
-              <i class="fa-solid fa-eye-slash"></i> <span id="rp-show-coach-hint-btn-text">${state.locale === "en" ? "Hide Supervisor Suggestion" : "隱藏督導建議回應"}</span>
+              <i class="fa-solid fa-eye-slash"></i> <span id="rp-show-coach-hint-btn-text">隱藏督導建議回應</span>
             </button>
           </div>
           <div id="rp-coach-feedback" role="status" aria-live="polite" style="font-size:0.82rem; color:var(--text-muted); line-height:1.5; background:var(--nested-bg-medium); padding:10px; border-radius:8px; border:1px dashed var(--card-border);">
@@ -649,13 +649,9 @@ export async function submitMessageToAI(text) {
     const coachFeedback = document.getElementById("rp-coach-feedback");
     if (coachFeedback) {
       if (isDemoBoundary) {
-        coachFeedback.textContent = state.locale === "en"
-          ? "Demo script finished — no supervisor analysis for this turn. Add an API key in Settings to continue with real AI dialogue."
-          : "示範劇本到此為止，本回合沒有督導分析。於「系統設定」配置 API 金鑰後即可繼續真實 AI 對話。";
+        coachFeedback.textContent = "示範劇本到此為止，本回合沒有督導分析。於「系統設定」配置 API 金鑰後即可繼續真實 AI 對話。";
       } else {
-        coachFeedback.textContent = state.locale === "en"
-          ? "No supervisor analysis for this turn — the request failed. Your message has been returned to the input box; please try again."
-          : "本回合未取得督導分析（請求失敗）。你的發言已放回輸入框，可直接重試。";
+        coachFeedback.textContent = "本回合未取得督導分析（請求失敗）。你的發言已放回輸入框，可直接重試。";
       }
       coachFeedback.style.color = "var(--text-muted)";
       setCoachPanelVisible(true);
@@ -685,8 +681,8 @@ export function setCoachPanelVisible(visible) {
   if (icon) icon.className = visible ? "fa-solid fa-eye-slash" : "fa-solid fa-eye";
   if (text) {
     text.textContent = visible
-      ? (state.locale === "en" ? "Hide Supervisor Suggestion" : "隱藏督導建議回應")
-      : (state.locale === "en" ? "Show Supervisor Suggestion" : "顯示督導建議回應");
+      ? ("隱藏督導建議回應")
+      : ("顯示督導建議回應");
   }
 }
 
@@ -783,7 +779,7 @@ export async function endRoleplaySession() {
     // Save completed session to local history portfolio (Phase 5)
     const completedSession = {
       id: "session_" + Date.now(),
-      date: new Date().toLocaleString(state.locale === "en" ? "en-US" : state.locale === "zh-CN" ? "zh-CN" : "zh-HK"),
+      date: new Date().toLocaleString("zh-HK"),
       caseId: state.activeCase.id,
       caseName: state.activeCase.name,
       caseAvatar: state.activeCase.avatar || "👤",
@@ -1094,12 +1090,12 @@ export function renderSessionReport(container, report, persisted) {
       <div class="glass-card" style="display:flex; flex-direction:column; gap:16px;">
         <h3 style="font-size:1.15rem; font-weight:800; color:var(--text-bright);"><i class="fa-solid fa-user-tie" style="color:var(--accent-cyan);"></i> 臨床總結督導報告 (Clinical Summary)</h3>
         ${practiceSupportNoticeHTML("margin:0;")}
-        <p style="font-size:0.95rem; color:var(--text-main); line-height:1.6; background:rgba(255,255,255,0.02); padding:16px; border-radius:10px; border-left:4px solid var(--accent-cyan);">
+        <p style="font-size:0.95rem; color:var(--text-main); line-height:1.6; background:var(--surface-subtle); padding:16px; border-radius:10px; border-left:4px solid var(--accent-cyan);">
           ${escHtml(report.summary).replace(/\n/g, "<br>")}
         </p>
 
         <!-- Dynamic Notes Displayed -->
-        <div style="background:rgba(255,255,255,0.01); border:1px solid var(--card-border); border-radius:8px; padding:12px;">
+        <div style="background:var(--surface-subtle); border:1px solid var(--card-border); border-radius:8px; padding:12px;">
           <h4 style="font-size:0.85rem; font-weight:700; color:var(--text-bright); margin-bottom:6px;"><i class="fa-solid fa-pen-nib"></i> 面談日誌記錄備份：</h4>
           <pre style="font-family:inherit; font-size:0.75rem; color:var(--text-muted); white-space:pre-wrap; max-height:100px; overflow-y:auto;">${escHtml(formatSessionNotesForDisplay(state.activeSession.notes, "（同工本次面談未有撰寫日誌記錄）"))}</pre>
         </div>
@@ -1279,13 +1275,13 @@ export function initSoapAssistantDrawer() {
   generateSoapBtn.addEventListener("click", async () => {
     AudioSynth.playClick();
     if (state.activeSession.history.length === 0) {
-      alert(state.locale === "en" ? "Please have a conversation with the client first!" : "請先與案主進行對話！");
+      alert("請先與案主進行對話！");
       return;
     }
 
     generateSoapBtn.disabled = true;
     const originalText = generateSoapBtn.innerHTML;
-    generateSoapBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${state.locale === "en" ? "Drafting..." : "分析並起草中..."}`;
+    generateSoapBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 分析並起草中...`;
 
     try {
       const soapSuggestions = await generateSoapSuggestions(state.apiKey, state.selectedModel, state.activeSession.history);
@@ -1301,7 +1297,7 @@ export function initSoapAssistantDrawer() {
       adoptSoapBtn.style.display = "inline-flex";
     } catch (e) {
       AudioSynth.playError();
-      alert(`${state.locale === "en" ? "Analysis failed" : "分析起草失敗"}：${e.message}`);
+      alert(`分析起草失敗：${e.message}`);
     } finally {
       generateSoapBtn.disabled = false;
       generateSoapBtn.innerHTML = originalText;
@@ -1324,7 +1320,7 @@ export function initSoapAssistantDrawer() {
     AudioSynth.playSuccess();
 
     const originalAdoptText = adoptSoapBtn.innerHTML;
-    adoptSoapBtn.innerHTML = `<i class="fa-solid fa-check-double"></i> ${state.locale === "en" ? "Adopted Successfully!" : "已成功採納！"}`;
+    adoptSoapBtn.innerHTML = `<i class="fa-solid fa-check-double"></i> 已成功採納！`;
     setTimeout(() => {
       adoptSoapBtn.innerHTML = originalAdoptText;
     }, 2000);

@@ -128,21 +128,19 @@ export function renderDashboard(container) {
             <!-- Subtle sci-fi grid overlay for Star Case -->
             <div style="position:absolute; top:0; left:0; right:0; bottom:0; background:radial-gradient(circle at top right, rgba(124,58,237,0.06), transparent); pointer-events:none;"></div>
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
-              <span class="tag tag-purple">${state.locale === "en" ? "Conflict & Anxiety Handling" : "情緒矛盾與焦慮處理"}</span>
+              <span class="tag tag-purple">情緒矛盾與焦慮處理</span>
               <span style="font-size: 0.78rem; color: var(--accent-amber); font-weight:700; display:flex; align-items:center; gap:3px;">
-                <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i> ${state.locale === "en" ? "Medium" : "中等難度"}
+                <i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i><i class="fa-solid fa-star"></i> 中等難度
               </span>
             </div>
             <h4 style="color: var(--text-bright); font-size:1.1rem; font-weight:800; margin-bottom: 8px; display:flex; align-items:center; gap:8px;">
-              <span style="font-size:1.3rem;">👨‍✈️</span> ${state.locale === "en" ? "Ah Keung (Stroke Survivor)" : "阿強 (Ah Keung)"}
+              <span style="font-size:1.3rem;">👨‍✈️</span> 阿強 (Ah Keung)
             </h4>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 18px; line-height:1.5;">
-              ${state.locale === "en" 
-                ? "Post-stroke minibus driver facing career transition, experiencing severe self-disability fusion. Practice MI OARS and ACT values clarification."
-                : "中風小巴司機面對轉行，情緒焦慮並伴隨嚴重的自我殘廢化認知。適合演練 MI 矛盾處理與 ACT 價值澄清。"}
+              中風小巴司機面對轉行，情緒焦慮並伴隨嚴重的自我殘廢化認知。適合演練 MI 矛盾處理與 ACT 價值澄清。
             </p>
             <button class="btn btn-primary shimmer-btn" id="dash-start-case-btn" data-case="case_01" style="width:100%; justify-content:center;">
-              <i class="fa-solid fa-user-ninja"></i> ${state.locale === "en" ? "Enter Simulator Room" : "立即進入實戰艙"}
+              <i class="fa-solid fa-user-ninja"></i> 立即進入實戰艙
             </button>
           </div>
         </div>
@@ -199,14 +197,14 @@ export function renderDashboard(container) {
           <div style="width:100%; font-size:0.75rem; color:var(--text-muted); border-top: 1px solid var(--card-border); padding-top:10px;">
             ${record.radar
               ? `<div style="display:flex; justify-content:space-between; gap:8px;">
-                   <span>💡 ${state.locale === "en" ? "Empathy" : "傾聽共情"}：<strong style="color:var(--text-bright);">${record.radar.empathy} ${state.locale === "en" ? "" : "分"}</strong></span>
-                   <span>⚡ ${state.locale === "en" ? "Commitment Action" : "承諾行動"}：<strong style="color:var(--text-bright);">${record.radar.action} ${state.locale === "en" ? "" : "分"}</strong></span>
+                   <span>💡 傾聽共情：<strong style="color:var(--text-bright);">${record.radar.empathy} 分</strong></span>
+                   <span>⚡ 承諾行動：<strong style="color:var(--text-bright);">${record.radar.action} 分</strong></span>
                  </div>
                  <div style="margin-top:6px; font-size:0.7rem;">
-                   ${state.locale === "en" ? `Averaged from ${record.evaluatedCount} evaluated session(s).` : `來自你 ${record.evaluatedCount} 場已評估面談的平均。`}
+                   ${`來自你 ${record.evaluatedCount} 場已評估面談的平均。`}
                  </div>`
               : `<div style="text-align:center; padding:2px 0;">
-                   ${state.locale === "en" ? "No evaluated sessions yet." : "尚無已評估的面談紀錄。"}
+                   尚無已評估的面談紀錄。
                  </div>`}
           </div>
           ${record.radar ? practiceSupportNoticeHTML() : ""}
@@ -224,7 +222,7 @@ export function renderDashboard(container) {
             <!-- ACT -->
             <div style="background: var(--nested-bg-light); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-weight:700; font-size:0.85rem; color:var(--accent-purple);">${state.locale === "en" ? "Acceptance Commitment (ACT)" : "接納承諾療法 (ACT)"}</span>
+                <span style="font-weight:700; font-size:0.85rem; color:var(--accent-purple);">接納承諾療法 (ACT)</span>
                 <span class="tag tag-purple" style="font-size:0.68rem; padding:2px 6px;">
                   ${state.theoryProgress.act.info && state.theoryProgress.act.flashcards && state.theoryProgress.act.test ? t("self_study_status_done") : t("self_study_status_todo")}
                 </span>
@@ -238,7 +236,7 @@ export function renderDashboard(container) {
             <!-- MI -->
             <div style="background: var(--nested-bg-light); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-weight:700; font-size:0.85rem; color:var(--accent-amber);">${state.locale === "en" ? "Motivational Interviewing (MI)" : "動機式訪談法 (MI)"}</span>
+                <span style="font-weight:700; font-size:0.85rem; color:var(--accent-amber);">動機式訪談法 (MI)</span>
                 <span class="tag tag-amber" style="font-size:0.68rem; padding:2px 6px;">
                   ${state.theoryProgress.mi.info && state.theoryProgress.mi.flashcards && state.theoryProgress.mi.test ? t("self_study_status_done") : t("self_study_status_todo")}
                 </span>
@@ -252,7 +250,7 @@ export function renderDashboard(container) {
             <!-- ICF -->
             <div style="background: var(--nested-bg-light); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-weight:700; font-size:0.85rem; color:var(--accent-cyan);">${state.locale === "en" ? "Functioning & Disability (ICF)" : "全人復康矩陣 (ICF)"}</span>
+                <span style="font-weight:700; font-size:0.85rem; color:var(--accent-cyan);">全人復康矩陣 (ICF)</span>
                 <span class="tag tag-cyan" style="font-size:0.68rem; padding:2px 6px;">
                   ${state.theoryProgress.icf.info && state.theoryProgress.icf.flashcards && state.theoryProgress.icf.test ? t("self_study_status_done") : t("self_study_status_todo")}
                 </span>
