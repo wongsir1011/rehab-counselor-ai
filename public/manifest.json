@@ -1,0 +1,20 @@
+{
+  "name": "RehabCounselor AI - 香港復康會職業復康智能培訓平台",
+  "short_name": "RehabCounselor",
+  "description": "本機優先、支援離線使用的香港職業復康 ACT / MI / ICF 實戰培訓平台。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f19",
+  "theme_color": "#0b0f19",
+  "lang": "zh-Hant-HK",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

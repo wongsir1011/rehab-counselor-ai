@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — 熱修：升級 Gemini 現役模型清單至 `gemini-3.5-flash-lite`（預設）／`gemini-3.8-flash`／`gemini-4-neon`，並透過 `normalizeGeminiModel()` 於開機、備份還原與 API 出口自動遷移停用之 `2.5-*`／`1.5-*` 模型（39/39 自動化測試與 Vite 建置通過）
+> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — Part A 工程收官完成：本地打包 Font Awesome Free（無外部圖示 CDN）、新增 `public/sw.js`、`public/manifest.json` 與 `public/icon.svg` 實現真正斷網離線 PWA、收緊 `vercel.json` CSP（移除 `cdnjs.cloudflare.com`、新增 `worker-src 'self'` 與 `/sw.js` `no-cache`）、新增根目錄 MIT `LICENSE`、加入 6 項實機 Chrome Playwright E2E（`e2e/app.spec.mjs`）並接入 GitHub Actions CI（45 項單元／資安測試 + 6 項 E2E 全數通過）
 
 ---
 
@@ -30,8 +30,11 @@ graph TD
 
 | Module / File | Responsibility |
 | :--- | :--- |
-| `index.html` | Application shell, font/icon CDNs, DOM mount points; boots `./src/main.js` and `./index.css` (hashed by Vite). |
-| `index.css` | Cyberpunk Glassmorphism design system, CSS variables, 3D card tilt transformations, responsive viewports. |
+| `index.html` | Application shell, PWA manifest/icon links, optional system-fallback fonts, DOM mount points; boots `./src/main.js` and `./index.css` (hashed by Vite). |
+| `index.css` | Locally imports `@fortawesome/fontawesome-free/css/all.min.css` (woff2 webfonts bundled offline by Vite), Glassmorphism design system, dark/light semantic tokens, accessibility & reduced-motion styles. |
+| `public/manifest.json` / `public/sw.js` / `public/icon.svg` | Offline-First PWA Web App Manifest, Service Worker (Network-First navigations + Cache-First same-origin static assets; never caches POST or cross-origin AI requests), and vector app emblem. |
+| `LICENSE` | MIT License at repository root. |
+| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (6 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + supervisor coachHint audit trail, DB v2 cross-reload persistence, and true `setOffline(true)` PWA reload). |
 | `vite.config.js` / `package.json` | Lightweight Vite static bundler (`dist/` output, content-hashed assets, zero runtime framework dependencies). |
 | `src/main.js` | Thin entrypoint registering all 6 view renderers into `router.js` and booting `initApp()`. |
 | `src/core/state.js` | Central reactive `state` store, `BUILTIN_CASE_IDS`, `normalizeTheoryProgress()`, `t()`, and static chrome helpers. |

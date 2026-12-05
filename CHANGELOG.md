@@ -4,6 +4,24 @@
 
 ---
 
+## [v20261205_v34_part_a_pwa_e2e_license] - 2026-12-05（香港時間）
+
+### 🛡️ Part A 工程收官：真離線 PWA、本地化圖示、MIT 授權與 Playwright 實機 E2E 護城河
+
+補齊工程體檢報告之基建與離線缺口，使「Offline-Capable Local-First」成為可在瀏覽器實機斷網重整的真實承諾，並將無頭瀏覽器 E2E 測試接入 CI 閘口。
+
+*   **真正斷網離線 PWA 與本地化圖示**
+    *   引入 `@fortawesome/fontawesome-free`，於 `index.css` 匯入並由 Vite 自動將 `.woff2` 圖示字型雜湊打包至 `dist/assets/`；移除 `index.html` 外部 `cdnjs.cloudflare.com` CDN 依賴，使所有介面圖示可 100% 離線渲染。
+    *   新增 `public/manifest.json`、`public/icon.svg` 與 `public/sw.js`（同源靜態殼層 Cache-First + HTML 導覽 Network-First 回退快取；嚴格跳過非 `GET` 與跨網域 Gemini／MiniMax API 請求），並於 `src/main.js` 註冊 Service Worker。
+    *   收緊 `vercel.json` 安全標頭：CSP 移除 `cdnjs.cloudflare.com` 網域並新增 `worker-src 'self'`；為 `/sw.js` 設定 `Cache-Control: no-cache, no-store, must-revalidate`。
+*   **Playwright 實機瀏覽器 E2E 測試套件（6 項實測全數通過）**
+    *   新增 `playwright.config.mjs`、`e2e/app.spec.mjs` 與 `.github/workflows/project-checks.yml` 整合：實機 Chrome 實測開機與本地字型／Service Worker 啟用、Skip-link 鍵盤焦點與淺色主題對比度、純鍵盤 ICF 沙盒、高風險演練面板與督導提示跨 Analytics 持久化、IndexedDB v2 `practice_attempts` 跨重整持久化，以及 `context.setOffline(true)` 斷網重整零錯誤。
+*   **MIT 授權與 PWA 靜態測試守衛**
+    *   新增根目錄 `LICENSE`（MIT License）與 `tests/part_a_pwa_and_packaging.test.mjs`（6 項守衛），並更新過時的 `README.md` 與 SSOT 文件。
+*   **驗證狀態**：`npm run check`（45/45 項測試通過）、`npm run build`（Vite 產出含本地 `.woff2`、`sw.js`、`manifest.json`）與 `npm run test:e2e`（實機 Chrome **6/6** 通過，31.6s）全數綠燈。
+
+---
+
 ## [v20261205_v33_gemini_35_models] - 2026-12-05（香港時間）
 
 ### 🤖 熱修：遷移停用之 Gemini 2.5 模型至 Gemini 3.5 / 3.8 / 4 現役系列
