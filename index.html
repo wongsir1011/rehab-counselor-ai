@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="./index.css">
 </head>
 <body>
+  <!-- Skip Navigation Link (M10 / D24 Keyboard Accessibility) -->
+  <a class="skip-link" href="#content-view-mount">跳至主內容</a>
 
   <!-- Dynamic Floating Glass Blobs -->
   <div class="bg-glowing-blob blob-purple"></div>
@@ -40,31 +42,31 @@
         </div>
 
         <!-- Navigation Drawer Links -->
-        <nav>
+        <nav aria-label="主導覽">
           <ul class="nav-links">
             <li>
-              <a class="nav-item active" data-target="dashboard">
-                <i class="fa-solid fa-gauge-high"></i> 儀表板 Dashboard
+              <a class="nav-item active" href="#dashboard" data-target="dashboard" aria-current="page">
+                <i class="fa-solid fa-gauge-high" aria-hidden="true"></i> 儀表板 Dashboard
               </a>
             </li>
             <li>
-              <a class="nav-item" data-target="theory">
-                <i class="fa-solid fa-book-open"></i> 理論學習 Hub
+              <a class="nav-item" href="#theory" data-target="theory">
+                <i class="fa-solid fa-book-open" aria-hidden="true"></i> 理論學習 Hub
               </a>
             </li>
             <li>
-              <a class="nav-item" data-target="arena">
-                <i class="fa-solid fa-user-ninja"></i> 個案實戰 Arena
+              <a class="nav-item" href="#arena" data-target="arena">
+                <i class="fa-solid fa-user-ninja" aria-hidden="true"></i> 個案實戰 Arena
               </a>
             </li>
             <li>
-              <a class="nav-item" data-target="co-learning">
-                <i class="fa-solid fa-people-group"></i> 小組研討 Studio
+              <a class="nav-item" href="#co-learning" data-target="co-learning">
+                <i class="fa-solid fa-people-group" aria-hidden="true"></i> 小組研討 Studio
               </a>
             </li>
             <li>
-              <a class="nav-item" data-target="analytics">
-                <i class="fa-solid fa-chart-line"></i> 學習分析 Analytics
+              <a class="nav-item" href="#analytics" data-target="analytics">
+                <i class="fa-solid fa-chart-line" aria-hidden="true"></i> 學習分析 Analytics
               </a>
             </li>
           </ul>
@@ -73,8 +75,8 @@
 
       <!-- Navigation Footer Panel -->
       <div class="nav-footer">
-        <a class="nav-item" data-target="settings">
-          <i class="fa-solid fa-sliders"></i> 系統設定 Settings
+        <a class="nav-item" href="#settings" data-target="settings">
+          <i class="fa-solid fa-sliders" aria-hidden="true"></i> 系統設定 Settings
         </a>
         <div class="user-widget">
           <div class="avatar-badge">👨‍🏫</div>
@@ -95,26 +97,20 @@
           <p id="view-subtitle">請稍候...</p>
         </div>
         <div class="action-controls">
-          <!-- Locale Selector -->
-          <div class="locale-selector">
-            <button class="locale-btn active" data-locale="zh-HK">繁中</button>
-            <button class="locale-btn" data-locale="zh-CN">简中</button>
-            <button class="locale-btn" data-locale="en">EN</button>
-          </div>
           <!-- Sound Toggle Button -->
-          <button class="sound-toggle-btn active" id="sound-toggle-btn" title="切換音效">
-            <i class="fa-solid fa-volume-high"></i>
+          <button class="sound-toggle-btn active" id="sound-toggle-btn" title="切換音效" aria-label="切換介面音效" aria-pressed="true">
+            <i class="fa-solid fa-volume-high" aria-hidden="true"></i>
             <span class="sound-indicator"></span>
           </button>
-          <button class="btn btn-circle" id="theme-toggle-btn" title="切換深淺色主題">
-            <i class="fa-solid fa-moon"></i>
+          <button class="btn btn-circle" id="theme-toggle-btn" title="切換深淺色主題" aria-label="切換深淺色主題">
+            <i class="fa-solid fa-moon" aria-hidden="true"></i>
           </button>
-          <span class="tag tag-purple" id="api-status-badge">離線模式 (免金鑰)</span>
+          <span class="tag tag-purple" id="api-status-badge" role="status">離線模式 (免金鑰)</span>
         </div>
       </div>
 
       <!-- Content view mounts here dynamically -->
-      <div id="content-view-mount"></div>
+      <div id="content-view-mount" tabindex="-1"></div>
     </main>
 
   </div>

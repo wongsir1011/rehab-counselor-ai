@@ -4,6 +4,34 @@
 
 ---
 
+## [v20261205_v31_phase1_m10_m12] - 2026-12-05（香港時間）
+
+### 🚀 Phase 1（Milestones 10–12 / PRD v4 全面達標）：無障礙鍵盤旅程、高風險披露與督導審計、DB v2 逐題練習與可編輯教材
+
+完成 `PRD.md` v4 全部待建臨床與無障礙條款（D21–D29），維持嚴格無循環（DAG）23 支 JS 模組＋4 份 JSON 教材檔與零後端架構。
+
+*   **Milestone 10 — 鍵盤全流程無障礙與減少動態偏好（D24 / `plan/10-keyboard-only-journey.md`）**
+    *   新增 `src/core/a11y.js`：`prefersReducedMotion()`、`initA11yRuntime()`（單一委派 `[data-activate]` 鍵盤啟用＋`MutationObserver` 靜音裝飾性 FontAwesome 圖示）、`bindRovingNavigation()`、`updateZoneAccessibleName()`、`enhanceModalDialog()`（焦點鎖定／Escape 關閉／還原焦點）。
+    *   `index.html` 新增 `.skip-link`（跳至 `#content-view-mount` `tabindex="-1"`）、全 6 項 `.nav-item` 補齊 `href="#..."` 與動態 `aria-current="page"`、圖示按鈕補齊 `aria-label`。
+    *   `index.css` 修正 `.popup-overlay` 隱藏焦點陷阱（`visibility: hidden`／`.show { visibility: visible }`）、補齊全站 `:focus-visible` 與 `@media (prefers-reduced-motion: reduce)`；`audioSynth.js` 彩帶與 `arenaView.js` 解碼動畫皆尊重減動偏好。
+    *   `icfAssessmentView.js` 與 `theoryView.js` 移除原生 `window.prompt()`，建立統一的鍵盤／點擊／拖放「選取 → 放入」模型（roving tabindex、`role="listbox"`、`role="option"`、`role="status"` 即時語音播報），並順手修補一處 ICF 因子 `data-text` 逸出遺漏。
+*   **Milestone 11 — 督導可審計、高風險臨床披露演練與真實不確定性模擬（D25 / D27 / D28）**
+    *   新增 `src/core/riskProtocol.js`（香港 24 小時危機聯絡熱線、預設五步處置指引、`detectRiskInText()` 粵語高危偵測與 `renderRiskEscalationPanelHTML()`）。
+    *   `src/content/cases.json` 新增兩宗香港高風險標註個案（`case_08_suicide_risk` 自殺意念披露、`case_09_domestic_abuse` 家暴與照顧者虐待披露，均附 `risk_profile` 與離線示範劇本）；`arenaView.js` 顯示入場前風險警告徽章與「高風險披露」篩選膠囊；`roleplayView.js` 入場及對話偵測風險時呈現 `role="alert"` 危機處置面板。
+    *   `roleplayView.js` 逐回合保存 `coachHint` 至 `session.history`；`analyticsView.js` 詳情彈窗與 `src/utils/exportReport.js`（純函式 `buildSessionReportMarkdown()`）逐回合輸出當時 AI 督導提示，供真人督導審閱。
+    *   `geminiService.js` 移除確定性「技巧進 → 順從出」規則，改寫為 Honest Simulation 非確定性真實人類慣性指引，並補上高風險情境指引。
+*   **Milestone 12 — IndexedDB v2 逐題練習記憶、六枚徽章完全查證、可編輯 JSON 教材與雜訊收斂（D21 / D22 / D23 / D26 / D29）**
+    *   `src/utils/db.js` 升版至 `DB_VERSION = 2`（新增 `practice_attempts` store）與 `BACKUP_VERSION = "2.2.0"`（向後相容還原 v2.0／v2.1）；`sanitize.js` 新增 `sanitizePracticeAttempt()` 並於 `sanitizeImportedCase()` 白名單保留 `risk_profile`；`vaultController.js` 新增 `persistPracticeAttempt()`。
+    *   `src/core/record.js` 新增 `computePracticeSummary()` 追蹤 `wrongItemIds`，升級 `evaluateAchievement()` 令六枚徽章全面由保險箱查證。
+    *   `theoryView.js` 逐題持久化 MI OARS 作答、顯示改變階段標籤（D23）並新增 **「錯題強化模式」**。
+    *   教材資料化：抽離全部教材至 `src/content/{cases,theory,coLearning,meta}.json`，`mockData.js` 縮減為 14 行資料載入器；`settingsView.js` 新增 **「培訓主管教材管理」** JSON 範本匯出與個案包匯入工具。
+    *   收斂 D22：移除破損 EN／简中語系按鈕並鎖定 `zh-HK`、移除儀表板激勵語錄輪播、移除小組研討寫死的 68% 假投票百分比。
+*   **自動化測試與驗證狀態**
+    *   新增 `tests/phase1_m10_m12.test.mjs`（14 項測試）；全專案 `npm run check`（語法 + 28 檔案依賴解析 + **34/34 單元／安全／DAG 測試**）與 `npm run build`（Vite 296ms 產出 `dist/`）全數通過。
+    *   **誠實註記（待實機驗收）**：真瀏覽器純鍵盤全程走查、macOS VoiceOver 朗讀、IndexedDB v1→v2 雙分頁升級及真實 Gemini／MiniMax 金鑰端對端測試仍待擁有者實機執行。
+
+---
+
 ## [v20261205_v30_modular_vite] - 2026-12-05（香港時間）
 
 ### 🏗️ 模組化重構（21 支無循環 DAG 模組）與輕量 Vite 建置導入

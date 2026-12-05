@@ -1,5 +1,4 @@
 // RehabCounselor AI - Counselor Training Dashboard View
-import { MOCK_MOTIVATIONAL_QUOTES } from "../data/mockData.js";
 import { escHtml } from "../utils/sanitize.js";
 import { state, t } from "../core/state.js";
 import { computeCounselorRecord, radarPolygonPoints, practiceSupportNoticeHTML } from "../core/record.js";
@@ -7,12 +6,6 @@ import { renderAchievementsWall } from "../core/achievements.js";
 import { startRoleplaySession } from "./roleplayView.js";
 
 export function renderDashboard(container) {
-  // 核心安全修復：加載儀表板時主動清理舊的金句定時器，防止定時器多重疊加及記憶體洩漏
-  if (state.quoteIntervalId) {
-    clearInterval(state.quoteIntervalId);
-    state.quoteIntervalId = null;
-  }
-
   // Calculate dynamic stats
   // ADR-0005：改讀記憶體副本（開機時由 hydrateVault() 從 IndexedDB 載入）
   const historySessions = state.historySessions;
@@ -53,20 +46,12 @@ export function renderDashboard(container) {
     icf: "全人復康矩陣 (ICF)"
   };
 
-  container.innerHTML = `
-    <!-- Option A: 同工金句激勵牆 -->
-    <div class="glass-card quote-carousel-container" style="margin-bottom: 24px; padding: 12px 20px; overflow: hidden; display: flex; align-items: center; gap: 12px;">
-      <div style="background: rgba(124, 58, 237, 0.12); border: 1px solid rgba(124,58,237,0.3); color: #a78bfa; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; white-space: nowrap; display:flex; align-items:center; gap:6px;">
-        <i class="fa-solid fa-lightbulb"></i> ${state.locale === "en" ? "Mantra" : "同工金句"}
-      </div>
-      <div class="quote-carousel-track" style="flex-grow: 1; overflow: hidden; position: relative; height: 24px; display:flex; align-items:center;">
-        <div id="quote-carousel-text" style="color: var(--text-main); font-size: 0.88rem; font-weight: 500; font-style: italic; transition: opacity 0.5s ease-in-out; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; opacity: 1; width:100%;">
-          ${MOCK_MOTIVATIONAL_QUOTES[0]}
-        </div>
-      </div>
-    </div>
+  const radarAriaLabel = record.radar
+    ? `個人能力值雷達圖：同理心 ${record.radar.empathy} 分、改變談話 ${record.radar.changeTalk} 分、心理解離 ${record.radar.defusion} 分、全人評估 ${record.radar.icf} 分、承諾行動 ${record.radar.action} 分，平均 ${record.radarAverage} 分`
+    : "尚無已評估的面談紀錄";
 
-    <!-- Base: 培訓駕駛艙數據面板 -->
+  container.innerHTML = `
+    <!-- Base: 培訓駕駛艙數據面板（PRD v4 / D22：已移除非產品意圖之金句輪播牆） -->
     <div class="metrics-grid" style="margin-bottom: 24px;">
       <div class="glass-card metric-card" style="display:flex; align-items:center; padding:16px;">
         <div style="position: relative; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -172,7 +157,7 @@ export function renderDashboard(container) {
             ${t("mystery_box_desc")}
           </p>
           
-          <div id="mystery-box-trigger-area" style="cursor: pointer; background: linear-gradient(135deg, rgba(124, 58, 237, 0.1) 0%, rgba(6, 182, 212, 0.1) 100%); border: 2px dashed rgba(124, 58, 237, 0.28); border-radius: 12px; padding: 20px; text-align: center; transition: var(--transition-smooth); margin-top:4px;">
+          <div id="mystery-box-trigger-area" role="button" tabindex="0" data-activate aria-label="開啟隨機挑戰個案盲盒" style="cursor: pointer; background: linear-gradient(135deg, rgba(124, 58, 237, 0.1) 0%, rgba(6, 182, 212, 0.1) 100%); border: 2px dashed rgba(124, 58, 237, 0.28); border-radius: 12px; padding: 20px; text-align: center; transition: var(--transition-smooth); margin-top:4px;">
             <div id="mystery-card-visual" style="font-size: 2.3rem; margin-bottom: 8px; filter: drop-shadow(0 0 10px rgba(124, 58, 237, 0.35)); transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1); display:inline-block;">
               🔮
             </div>
@@ -193,7 +178,7 @@ export function renderDashboard(container) {
             ${t("mini_radar_desc")}
           </p>
           
-          <svg width="150" height="150" viewBox="0 0 200 200" style="margin: 6px 0;">
+          <svg width="150" height="150" viewBox="0 0 200 200" role="img" aria-label="${escHtml(radarAriaLabel)}" style="margin: 6px 0;">
             <circle cx="100" cy="100" r="80" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1.5"/>
             <circle cx="100" cy="100" r="50" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1.5"/>
             <circle cx="100" cy="100" r="20" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1.5"/>
@@ -286,24 +271,6 @@ export function renderDashboard(container) {
     <!-- Achievement Wall (Phase 4) -->
     ${renderAchievementsWall()}
   `;
-
-  // Quote Carousel Interval
-  let quoteIdx = 0;
-  const quoteTextEl = document.getElementById("quote-carousel-text");
-  state.quoteIntervalId = setInterval(() => {
-    const activeTextEl = document.getElementById("quote-carousel-text");
-    if (!activeTextEl) {
-      clearInterval(state.quoteIntervalId);
-      state.quoteIntervalId = null;
-      return;
-    }
-    activeTextEl.style.opacity = 0;
-    setTimeout(() => {
-      quoteIdx = (quoteIdx + 1) % MOCK_MOTIVATIONAL_QUOTES.length;
-      activeTextEl.textContent = MOCK_MOTIVATIONAL_QUOTES[quoteIdx];
-      activeTextEl.style.opacity = 1;
-    }, 500);
-  }, 5000);
 
   // Mystery Box Logic
   const mysteryTrigger = document.getElementById("mystery-box-trigger-area");

@@ -14,6 +14,8 @@ export const state = {
   // 面談歷史的記憶體權威副本。IndexedDB 是持久層，此陣列供所有同步渲染函式讀取，
   // 讓 6000+ 行既有渲染碼不必改成 async。
   historySessions: [],
+  // Milestone 12 / D26：逐題作答紀錄的記憶體權威副本（持久化於 IndexedDB practice_attempts）
+  practiceAttempts: [],
   vaultMode: "indexeddb", // "indexeddb" | "localstorage-fallback"
   // Milestone 8：目前模式的**成因**。null 代表正常。
   // "unavailable" = 真的用不了（無痕模式等）；"blocked" = 其他分頁佔用；
@@ -63,7 +65,7 @@ export const state = {
     // 改用 yue-Hant-HK 明確指定粵語聲學模型，大幅改善 Chrome 廣東話識別準確度。
     return isSafari ? "zh-Hant-HK" : "yue-Hant-HK";
   })(),
-  locale: localStorage.getItem("rehab_locale") || "zh-HK",
+  locale: "zh-HK",
   isSpeechMuted: localStorage.getItem("rehab_speech_muted") === "true",
   soundEnabled: localStorage.getItem("rehab_sound_enabled") !== "false",
   speechUtteranceRefs: new Set(),

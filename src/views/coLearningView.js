@@ -171,43 +171,35 @@ export function renderCoQuestion(qIdx) {
         AudioSynth.playError();
       }
 
-      // Generate realistic group voting percentages dynamically: correct answer gets highest vote
-      const correctIdx = quiz.correct;
-      const percentages = [];
-      percentages[correctIdx] = 68;
-      percentages[(correctIdx + 1) % 4] = 16;
-      percentages[(correctIdx + 2) % 4] = 11;
-      percentages[(correctIdx + 3) % 4] = 5;
-
-      // Highlight correct vs wrong & trigger bar animations
+      // PRD v4「No Claim Without Evidence」：已移除寫死的假「小組投票 68%/16%/11%/5%」百分比，
+      // 只如實標示本次小組的選擇與參考答案。
       btns.forEach((b, i) => {
         const bar = b.querySelector(".poll-bg-bar");
         const percentText = b.querySelector(".poll-percent-text");
 
         if (i === quiz.correct) {
           b.style.borderColor = "var(--accent-green)";
-          b.style.background = "rgba(16,185,129,0.03)";
-          if (bar) {
-            bar.style.background = "var(--accent-green)";
-            bar.style.width = `${percentages[i]}%`;
+          b.style.background = "rgba(16,185,129,0.06)";
+          if (bar) bar.style.width = "0%";
+          if (percentText) {
+            percentText.textContent = "✅ 參考方向";
+            percentText.style.color = "var(--accent-green)";
+            percentText.style.opacity = "1";
           }
         } else {
           if (i === selectedIdx) {
             b.style.borderColor = "var(--accent-rose)";
-            b.style.background = "rgba(244,63,94,0.03)";
-            if (bar) bar.style.background = "var(--accent-rose)";
+            b.style.background = "rgba(244,63,94,0.06)";
+            if (percentText) {
+              percentText.textContent = "已選";
+              percentText.style.color = "var(--accent-rose)";
+              percentText.style.opacity = "1";
+            }
           } else {
             b.style.borderColor = "rgba(255,255,255,0.05)";
-            if (bar) bar.style.background = "rgba(255,255,255,0.08)";
+            if (percentText) percentText.textContent = "";
           }
-          if (bar) {
-            bar.style.width = `${percentages[i]}%`;
-          }
-        }
-
-        if (percentText) {
-          percentText.textContent = `(小組投票: ${percentages[i]}%)`;
-          percentText.style.opacity = "1";
+          if (bar) bar.style.width = "0%";
         }
 
         b.disabled = true;
@@ -272,42 +264,34 @@ export function renderCustomQuizQuestions(quizData, qIdx, container) {
         AudioSynth.playError();
       }
 
-      // Generate realistic group voting percentages dynamically: correct answer gets highest vote
-      const correctIdx = quiz.correct;
-      const percentages = [];
-      percentages[correctIdx] = 68;
-      percentages[(correctIdx + 1) % 4] = 16;
-      percentages[(correctIdx + 2) % 4] = 11;
-      percentages[(correctIdx + 3) % 4] = 5;
-
+      // PRD v4「No Claim Without Evidence」：已移除寫死的假投票百分比，改為如實標示選擇與參考方向。
       btns.forEach((b, i) => {
         const bar = b.querySelector(".poll-bg-bar");
         const percentText = b.querySelector(".poll-percent-text");
 
         if (i === quiz.correct) {
           b.style.borderColor = "var(--accent-green)";
-          b.style.background = "rgba(16,185,129,0.03)";
-          if (bar) {
-            bar.style.background = "var(--accent-green)";
-            bar.style.width = `${percentages[i]}%`;
+          b.style.background = "rgba(16,185,129,0.06)";
+          if (bar) bar.style.width = "0%";
+          if (percentText) {
+            percentText.textContent = "✅ 參考方向";
+            percentText.style.color = "var(--accent-green)";
+            percentText.style.opacity = "1";
           }
         } else {
           if (i === selectedIdx) {
             b.style.borderColor = "var(--accent-rose)";
-            b.style.background = "rgba(244,63,94,0.03)";
-            if (bar) bar.style.background = "var(--accent-rose)";
+            b.style.background = "rgba(244,63,94,0.06)";
+            if (percentText) {
+              percentText.textContent = "已選";
+              percentText.style.color = "var(--accent-rose)";
+              percentText.style.opacity = "1";
+            }
           } else {
             b.style.borderColor = "rgba(255,255,255,0.05)";
-            if (bar) bar.style.background = "rgba(255,255,255,0.08)";
+            if (percentText) percentText.textContent = "";
           }
-          if (bar) {
-            bar.style.width = `${percentages[i]}%`;
-          }
-        }
-
-        if (percentText) {
-          percentText.textContent = `(投票: ${percentages[i]}%)`;
-          percentText.style.opacity = "1";
+          if (bar) bar.style.width = "0%";
         }
 
         b.disabled = true;

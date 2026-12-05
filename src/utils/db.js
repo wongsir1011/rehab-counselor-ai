@@ -1,19 +1,22 @@
 // RehabCounselor AI - IndexedDB Storage Engine (Large-capacity Local Persistence)
-import { sanitizeImportedCase, sanitizeSessionRecord, sanitizeUserName, safeWriteStorage } from "./sanitize.js";
+import { sanitizeImportedCase, sanitizeSessionRecord, sanitizePracticeAttempt, sanitizeUserName, safeWriteStorage } from "./sanitize.js";
 
 const DB_NAME = "RehabCounselorDB";
-const DB_VERSION = 1;
+// Milestone 12 / D26：升版至 v2 新增 practice_attempts object store。
+// M8 已預先建立 onversionchange 與 onblocked 讓路機制，舊分頁會主動關閉連線讓升級順利通過。
+const DB_VERSION = 2;
 
 // localStorage 來源鍵（遷移後會被刪除以釋放 5MB 配額）
 const LS_SESSIONS = "rehab_sessions_history";
 const LS_CUSTOM = "rehab_custom_cases";
+const LS_PRACTICE = "rehab_practice_attempts";
 
 // app_meta 內的遷移旗標鍵，確保 localStorage → IndexedDB 遷移只跑一次
 const MIGRATION_FLAG = "migrated_v1";
 
-// 備份檔識別與版本。v2.1.0 起加入 settings 區塊；匯入時向下相容 2.0.0。
+// 備份檔識別與版本。v2.2.0 加入 practiceAttempts；匯入時完全向下相容 2.0.0 / 2.1.0。
 const BACKUP_APP_ID = "RehabCounselor AI";
-const BACKUP_VERSION = "2.1.0";
+const BACKUP_VERSION = "2.2.0";
 
 // 可匯出的設定白名單。
 // ⚠️ 蓄意排除 rehab_gemini_api_key / rehab_minimax_api_key / rehab_minimax_group_id：
@@ -147,6 +150,9 @@ export class RehabCounselorDB {
         if (!upgradeDb.objectStoreNames.contains("app_meta")) {
           upgradeDb.createObjectStore("app_meta", { keyPath: "key" });
         }
+        if (!upgradeDb.objectStoreNames.contains("practice_attempts")) {
+          upgradeDb.createObjectStore("practice_attempts", { keyPath: "id" });
+        }
       };
 
       // ⚠️ 本行是 Milestone 8 的核心修復之一。缺了它，另一個分頁持有舊版連線時
@@ -279,14 +285,53 @@ export class RehabCounselorDB {
     }
   }
 
+  static async savePracticeAttempt(attempt) {
+    try {
+      const db = await this.open();
+      return await settleWithin((resolve, reject) => {
+        const tx = db.transaction("practice_attempts", "readwrite");
+        const req = tx.objectStore("practice_attempts").put(attempt);
+        req.onsuccess = () => resolve(true);
+        req.onerror = (e) => reject(e.target.error);
+        tx.onabort = () => reject(vaultError(VAULT_ERROR.ABORTED, "寫入練習紀錄的交易被中止。"));
+      }, OP_TIMEOUT_MS, "寫入練習紀錄逾時。");
+    } catch (err) {
+      if (isVaultSignal(err)) throw err;
+      console.warn("IndexedDB Save Practice Attempt fallback:", err);
+      return false;
+    }
+  }
+
+  static async getAllPracticeAttempts() {
+    try {
+      const db = await this.open();
+      return await settleWithin((resolve, reject) => {
+        const tx = db.transaction("practice_attempts", "readonly");
+        const req = tx.objectStore("practice_attempts").getAll();
+        req.onsuccess = () => {
+          const items = req.result || [];
+          items.sort((a, b) => String(a.timestamp || "").localeCompare(String(b.timestamp || "")));
+          resolve(items);
+        };
+        req.onerror = (e) => reject(e.target.error);
+        tx.onabort = () => reject(vaultError(VAULT_ERROR.ABORTED, "讀取練習紀錄的交易被中止。"));
+      }, OP_TIMEOUT_MS, "讀取練習紀錄逾時。");
+    } catch (err) {
+      if (isVaultSignal(err)) throw err;
+      console.warn("IndexedDB Get Practice Attempts fallback:", err);
+      return [];
+    }
+  }
+
   static async clearAll() {
     try {
       const db = await this.open();
       return await settleWithin((resolve, reject) => {
-        const tx = db.transaction(["sessions", "custom_cases", "app_meta"], "readwrite");
+        const tx = db.transaction(["sessions", "custom_cases", "app_meta", "practice_attempts"], "readwrite");
         tx.objectStore("sessions").clear();
         tx.objectStore("custom_cases").clear();
         tx.objectStore("app_meta").clear();
+        tx.objectStore("practice_attempts").clear();
         tx.oncomplete = () => resolve(true);
         tx.onerror = (e) => reject(e.target.error);
         // ⚠️ 實測證實這一行是必要的：交易被中止時 onabort 觸發，
@@ -458,11 +503,12 @@ export class RehabCounselorDB {
   // 全量 JSON 備份 / 還原
   // ==========================================================================
   static async exportFullBackupJSON() {
-    const [sessions, customCases] = await Promise.all([
+    const [sessions, customCases, practiceAttempts] = await Promise.all([
       this.getAllSessions(),
-      this.getAllCustomCases()
+      this.getAllCustomCases(),
+      this.getAllPracticeAttempts()
     ]);
-    return this.buildBackupJSON(sessions, customCases);
+    return this.buildBackupJSON(sessions, customCases, practiceAttempts);
   }
 
   /**
@@ -470,7 +516,7 @@ export class RehabCounselorDB {
    * 獨立成一支，讓 IndexedDB 不可用的降級模式能改由記憶體副本組裝，
    * 而不會靜默匯出一份空白備份。
    */
-  static buildBackupJSON(sessions, customCases) {
+  static buildBackupJSON(sessions, customCases, practiceAttempts = []) {
     const readJSON = (key, fallback) => {
       try {
         const raw = localStorage.getItem(key);
@@ -506,7 +552,8 @@ export class RehabCounselorDB {
         theoryProgress: rawTheoryProgress === null ? undefined : readJSON("rehab_theory_progress", undefined),
         settings,
         customCases,
-        sessions
+        sessions,
+        practiceAttempts: Array.isArray(practiceAttempts) ? practiceAttempts : []
       }
     };
 
@@ -535,6 +582,10 @@ export class RehabCounselorDB {
       throw new Error("備份檔案損毀：customCases 欄位不是陣列。");
     }
 
+    if (data.practiceAttempts !== undefined && !Array.isArray(data.practiceAttempts)) {
+      throw new Error("備份檔案損毀：practiceAttempts 欄位不是陣列。");
+    }
+
     // P0 安全修復：還原資料一律經由與基因碼匯入相同的白名單清洗，
     // 防止惡意備份檔將未驗證欄位或 XSS 負載寫入保險箱。
     const sessions = Array.isArray(data.sessions)
@@ -544,6 +595,9 @@ export class RehabCounselorDB {
       ? data.customCases
           .map(sanitizeImportedCase)
           .filter((c) => c && c.id && c.name && c.health_condition)
+      : [];
+    const practiceAttempts = Array.isArray(data.practiceAttempts)
+      ? data.practiceAttempts.map(sanitizePracticeAttempt).filter(Boolean)
       : [];
 
     // P0 可靠性修復：單一 IndexedDB 交易內完成「清空 + 寫入 + 寫遷移旗標」，
@@ -556,17 +610,20 @@ export class RehabCounselorDB {
     };
 
     await settleWithin((resolve, reject) => {
-      const tx = db.transaction(["sessions", "custom_cases", "app_meta"], "readwrite");
+      const tx = db.transaction(["sessions", "custom_cases", "app_meta", "practice_attempts"], "readwrite");
       const sessionsStore = tx.objectStore("sessions");
       const casesStore = tx.objectStore("custom_cases");
       const metaStore = tx.objectStore("app_meta");
+      const practiceStore = tx.objectStore("practice_attempts");
 
       sessionsStore.clear();
       casesStore.clear();
       metaStore.clear();
+      practiceStore.clear();
 
       for (const s of sessions) sessionsStore.put(s);
       for (const c of customCases) casesStore.put(c);
+      for (const a of practiceAttempts) practiceStore.put(a);
       metaStore.put({ key: MIGRATION_FLAG, value: metaValue });
 
       tx.oncomplete = () => resolve(true);
@@ -593,6 +650,6 @@ export class RehabCounselorDB {
       }
     }
 
-    return { sessions: sessions.length, customCases: customCases.length };
+    return { sessions: sessions.length, customCases: customCases.length, practiceAttempts: practiceAttempts.length };
   }
 }

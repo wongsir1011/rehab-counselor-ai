@@ -123,19 +123,63 @@ export function allTheoryModulesComplete() {
 }
 
 /**
- * Milestone 7：徽章條件的**單一判定點**。
- *
- * 回傳 true / false / null：
- *  - true  = 紀錄顯示已達標
- *  - false = 紀錄顯示未達標
- *  - null  = **沒有可查證的持久紀錄**，無法判定（ICF 沙盒結果不落地；
- *            自定義個案可被刪除）。null 者一律沿用既有鎖存值，不撤銷也不代發。
- *
- * 完整由保險箱推導（ARCHITECTURE §7 D21 的餘下部分）需要逐題練習紀錄（D26），
- * 屬另一個里程碑。此處先讓**條件與描述一致**，並讓可查證者真的被查證。
+ * Milestone 12 / D26：由保險箱的逐題練習紀錄（practice_attempts）推導學習者狀態。
+ * - wrongItemIds：最後一次作答仍為錯誤的 MI 題目 ID（供錯題重練優先呈現）。
+ * - allMiMastered / hasCompletedIcfSandbox / hasCreatedCase：讓 D21 全部六枚徽章可由保險箱查證。
  */
-export function evaluateAchievement(achId, record) {
+export function computePracticeSummary(practiceAttempts) {
+  const attempts = Array.isArray(practiceAttempts) ? practiceAttempts : [];
+  const miLatestByItem = new Map();
+  let hasCompletedIcfSandbox = false;
+  let hasCreatedCase = false;
+
+  for (const a of attempts) {
+    if (!a || typeof a !== "object") continue;
+    if (a.kind === "mi_drill" && a.itemId) {
+      miLatestByItem.set(a.itemId, a);
+    } else if (a.kind === "icf_sandbox" && a.correct) {
+      hasCompletedIcfSandbox = true;
+    } else if (a.kind === "case_created") {
+      hasCreatedCase = true;
+    }
+  }
+
+  const wrongItemIds = [];
+  let miMasteredCount = 0;
+  for (const [itemId, latest] of miLatestByItem.entries()) {
+    if (latest.correct) miMasteredCount++;
+    else wrongItemIds.push(itemId);
+  }
+
+  const drillItems = (MOCK_THEORY_DATA.mi && Array.isArray(MOCK_THEORY_DATA.mi.oars_game))
+    ? MOCK_THEORY_DATA.mi.oars_game
+    : [];
+  const allMiMastered = drillItems.length > 0 &&
+    drillItems.every((item) => {
+      const latest = miLatestByItem.get(item.id);
+      return !!(latest && latest.correct);
+    });
+
+  return {
+    totalAttempts: attempts.length,
+    miAttemptedCount: miLatestByItem.size,
+    miMasteredCount,
+    wrongItemIds,
+    allMiMastered,
+    hasCompletedIcfSandbox,
+    hasCreatedCase
+  };
+}
+
+/**
+ * Milestone 7 + 12：徽章條件的**單一判定點**（D21 閉環）。
+ */
+export function evaluateAchievement(achId, record, practiceAttempts = state.practiceAttempts) {
   const rec = record || computeCounselorRecord(state.historySessions);
+  const practice = computePracticeSummary(practiceAttempts);
+  const customCasesCount = Array.isArray(state.cases)
+    ? state.cases.filter(c => c && !String(c.id || "").startsWith("case_")).length
+    : 0;
 
   switch (achId) {
     // 描述：「成功完成第一次案主模擬對話並生成評估報告」——「評估報告」是條件的一部分。
@@ -152,28 +196,27 @@ export function evaluateAchievement(achId, record) {
 
     // 描述：「ACT、MI、ICF 三個理論模組全部完成，且 OARS 闖關每一題都選中最高分回應」
     case "theory_explorer": {
-      // 理論模組進度是持久的（rehab_theory_progress），任何時候都可查證。
-      // 未完成 = 有紀錄證明未達標 → false，對帳時可據此收回。
       if (!allTheoryModulesComplete()) return false;
+      if (practice.allMiMastered) return true;
 
       const oarsGame = MOCK_THEORY_DATA.mi && MOCK_THEORY_DATA.mi.oars_game;
       const maxScore = miDrillMaxScore(oarsGame);
       if (maxScore <= 0) return null;
 
-      // ⚠️ 闖關分數只存在於記憶體（miGameScore／miGameIndex 開機歸零），沒有持久紀錄。
-      // 本次尚未走完闖關時，我們**不知道**同工過去有沒有滿分通過 —— 那是 null
-      // （無從查證），不是 false。若在此回 false，每次重新整理都會把上一輪合法
-      // 取得的徽章收掉。逐題練習紀錄（D26）落地後，這裡才能改成真正可查證。
       const finished = state.miGameIndex >= (oarsGame.length || 0);
-      if (!finished) return null;
-
-      return state.miGameScore >= maxScore;
+      if (finished) return state.miGameScore >= maxScore;
+      if (practice.miAttemptedCount > 0) return false;
+      return null;
     }
 
-    // ICF 沙盒結果與自定義個案的建立事件都沒有持久紀錄可查。
+    // M12 / D26：由保險箱逐題練習紀錄查證
     case "icf_expert":
+      if (practice.hasCompletedIcfSandbox) return true;
+      return practice.totalAttempts > 0 ? false : null;
+
     case "case_creator":
-      return null;
+      if (practice.hasCreatedCase || customCasesCount > 0) return true;
+      return practice.totalAttempts > 0 ? false : null;
 
     default:
       return null;

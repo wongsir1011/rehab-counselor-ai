@@ -1,5 +1,6 @@
 // RehabCounselor AI - Web Audio API Synth & Confetti Effects
 import { state } from "./state.js";
+import { prefersReducedMotion } from "./a11y.js";
 
 export const AudioSynth = {
   ctx: null,
@@ -160,6 +161,7 @@ export const AudioSynth = {
 
 
 export function triggerConfetti(x, y) {
+  if (prefersReducedMotion()) return;
   const colors = ["#ff6b6b", "#4dadf7", "#51cf66", "#fcc419", "#ae3ec9", "#20c997", "#06b6d4"];
   const parent = document.body;
   
@@ -189,6 +191,7 @@ export function triggerConfetti(x, y) {
    ========================================================================== */
 
 export function triggerConfettiAtCenter() {
+  if (prefersReducedMotion()) return;
   const x = window.innerWidth / 2;
   const y = window.innerHeight / 2 + window.scrollY;
   

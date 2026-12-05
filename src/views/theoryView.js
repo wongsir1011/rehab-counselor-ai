@@ -3,7 +3,9 @@ import { MOCK_THEORY_DATA } from "../data/mockData.js";
 import { escHtml } from "../utils/sanitize.js";
 import { state, saveTheoryProgress } from "../core/state.js";
 import { AudioSynth, triggerConfetti } from "../core/audioSynth.js";
-import { miDrillMaxScore } from "../core/record.js";
+import { bindRovingNavigation, updateZoneAccessibleName } from "../core/a11y.js";
+import { miDrillMaxScore, computePracticeSummary } from "../core/record.js";
+import { persistPracticeAttempt } from "../core/vaultController.js";
 import { checkAndUnlockAchievements } from "../core/achievements.js";
 
 export function renderTheoryHub(container) {
@@ -22,23 +24,23 @@ export function renderTheoryHub(container) {
   container.innerHTML = `
     <!-- Main Theory Navigation Tabs -->
     <div class="glass-card" style="margin-bottom: 20px; padding: 12px;">
-      <div class="notes-tab-group" style="border-radius: 10px;">
-        <div class="notes-tab ${state.activeTheoryTab === 'act' ? 'active' : ''}" id="tab-btn-act" style="font-size: 0.9rem; padding: 10px;">${actLabel}</div>
-        <div class="notes-tab ${state.activeTheoryTab === 'mi' ? 'active' : ''}" id="tab-btn-mi" style="font-size: 0.9rem; padding: 10px;">${miLabel}</div>
-        <div class="notes-tab ${state.activeTheoryTab === 'icf' ? 'active' : ''}" id="tab-btn-icf" style="font-size: 0.9rem; padding: 10px;">${icfLabel}</div>
+      <div class="notes-tab-group" role="tablist" aria-label="理論模組選擇" style="border-radius: 10px;">
+        <div class="notes-tab ${state.activeTheoryTab === 'act' ? 'active' : ''}" role="tab" tabindex="0" data-activate aria-selected="${state.activeTheoryTab === 'act'}" id="tab-btn-act" style="font-size: 0.9rem; padding: 10px;">${actLabel}</div>
+        <div class="notes-tab ${state.activeTheoryTab === 'mi' ? 'active' : ''}" role="tab" tabindex="0" data-activate aria-selected="${state.activeTheoryTab === 'mi'}" id="tab-btn-mi" style="font-size: 0.9rem; padding: 10px;">${miLabel}</div>
+        <div class="notes-tab ${state.activeTheoryTab === 'icf' ? 'active' : ''}" role="tab" tabindex="0" data-activate aria-selected="${state.activeTheoryTab === 'icf'}" id="tab-btn-icf" style="font-size: 0.9rem; padding: 10px;">${icfLabel}</div>
       </div>
     </div>
 
     <!-- Nested Premium Sub-Tabs -->
-    <div class="theory-sub-tab-group">
-      <div class="theory-sub-tab ${state.activeTheorySubTab === 'info' ? 'active' : ''}" id="sub-tab-info">
-        <i class="fa-solid fa-book-open"></i> ${state.locale === "en" ? "Deep Theory Study" : state.locale === "zh-CN" ? "深度自学理论" : "深度自學理論"}
+    <div class="theory-sub-tab-group" role="tablist" aria-label="學習模式選擇">
+      <div class="theory-sub-tab ${state.activeTheorySubTab === 'info' ? 'active' : ''}" role="tab" tabindex="0" data-activate aria-selected="${state.activeTheorySubTab === 'info'}" id="sub-tab-info">
+        <i class="fa-solid fa-book-open"></i> 深度自學理論
       </div>
-      <div class="theory-sub-tab ${state.activeTheorySubTab === 'flashcards' ? 'active' : ''}" id="sub-tab-flashcards">
-        <i class="fa-solid fa-clone"></i> ${state.locale === "en" ? "3D Flashcards" : state.locale === "zh-CN" ? "3D 知识闪卡" : "3D 知識閃卡"}
+      <div class="theory-sub-tab ${state.activeTheorySubTab === 'flashcards' ? 'active' : ''}" role="tab" tabindex="0" data-activate aria-selected="${state.activeTheorySubTab === 'flashcards'}" id="sub-tab-flashcards">
+        <i class="fa-solid fa-clone"></i> 3D 知識閃卡
       </div>
-      <div class="theory-sub-tab ${state.activeTheorySubTab === 'test' ? 'active' : ''}" id="sub-tab-test">
-        <i class="fa-solid fa-vial"></i> ${state.locale === "en" ? "Practice Test" : state.locale === "zh-CN" ? "实务巩固测验" : "實務鞏固測驗"}
+      <div class="theory-sub-tab ${state.activeTheorySubTab === 'test' ? 'active' : ''}" role="tab" tabindex="0" data-activate aria-selected="${state.activeTheorySubTab === 'test'}" id="sub-tab-test">
+        <i class="fa-solid fa-vial"></i> 實務鞏固測驗
       </div>
     </div>
 
@@ -108,37 +110,37 @@ export function renderACTTab(container) {
             <line x1="50" y1="240" x2="290" y2="100" stroke="var(--illustration-line)" stroke-width="1.5" />
             
             <!-- Acceptance (Top) -->
-            <g class="hexa-node ${state.activeHexaNode === 'acceptance' ? 'active' : ''}" data-node="acceptance" style="--glow-color: #ff6b6b">
+            <g class="hexa-node ${state.activeHexaNode === 'acceptance' ? 'active' : ''}" role="button" tabindex="0" data-activate aria-label="接納 (Acceptance)" data-node="acceptance" style="--glow-color: #ff6b6b">
               <circle cx="170" cy="30" r="22" fill="var(--illustration-bg)" stroke="#ff6b6b" stroke-width="2"/>
               <text x="170" y="34" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf004;</text>
             </g>
             
             <!-- Present Moment (Top Right) -->
-            <g class="hexa-node ${state.activeHexaNode === 'present_moment' ? 'active' : ''}" data-node="present_moment" style="--glow-color: #51cf66">
+            <g class="hexa-node ${state.activeHexaNode === 'present_moment' ? 'active' : ''}" role="button" tabindex="0" data-activate aria-label="關注當下 (Present Moment)" data-node="present_moment" style="--glow-color: #51cf66">
               <circle cx="290" cy="100" r="22" fill="var(--illustration-bg)" stroke="#51cf66" stroke-width="2"/>
               <text x="290" y="104" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf14e;</text>
             </g>
             
             <!-- Values (Bottom Right) -->
-            <g class="hexa-node ${state.activeHexaNode === 'values' ? 'active' : ''}" data-node="values" style="--glow-color: #ae3ec9">
+            <g class="hexa-node ${state.activeHexaNode === 'values' ? 'active' : ''}" role="button" tabindex="0" data-activate aria-label="價值澄清 (Values)" data-node="values" style="--glow-color: #ae3ec9">
               <circle cx="290" cy="240" r="22" fill="var(--illustration-bg)" stroke="#ae3ec9" stroke-width="2"/>
               <text x="290" y="244" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf005;</text>
             </g>
             
             <!-- Committed Action (Bottom) -->
-            <g class="hexa-node ${state.activeHexaNode === 'committed_action' ? 'active' : ''}" data-node="committed_action" style="--glow-color: #20c997">
+            <g class="hexa-node ${state.activeHexaNode === 'committed_action' ? 'active' : ''}" role="button" tabindex="0" data-activate aria-label="承諾行動 (Committed Action)" data-node="committed_action" style="--glow-color: #20c997">
               <circle cx="170" cy="310" r="22" fill="var(--illustration-bg)" stroke="#20c997" stroke-width="2"/>
               <text x="170" y="314" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf70c;</text>
             </g>
             
             <!-- Self as Context (Bottom Left) -->
-            <g class="hexa-node ${state.activeHexaNode === 'self_as_context' ? 'active' : ''}" data-node="self_as_context" style="--glow-color: #fcc419">
+            <g class="hexa-node ${state.activeHexaNode === 'self_as_context' ? 'active' : ''}" role="button" tabindex="0" data-activate aria-label="以己為景 (Self-as-Context)" data-node="self_as_context" style="--glow-color: #fcc419">
               <circle cx="50" cy="240" r="22" fill="var(--illustration-bg)" stroke="#fcc419" stroke-width="2"/>
               <text x="50" y="244" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf2bd;</text>
             </g>
             
             <!-- Defusion (Top Left) -->
-            <g class="hexa-node ${state.activeHexaNode === 'defusion' ? 'active' : ''}" data-node="defusion" style="--glow-color: #4dadf7">
+            <g class="hexa-node ${state.activeHexaNode === 'defusion' ? 'active' : ''}" role="button" tabindex="0" data-activate aria-label="認知解離 (Defusion)" data-node="defusion" style="--glow-color: #4dadf7">
               <circle cx="50" cy="100" r="22" fill="var(--illustration-bg)" stroke="#4dadf7" stroke-width="2"/>
               <text x="50" y="104" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf127;</text>
             </g>
@@ -224,7 +226,7 @@ export function renderACTTab(container) {
             else if (node.id === "committed_action") quest = "「我們能承諾下週跨出一小步，去登記報讀適合的培訓班嗎？」";
 
             return `
-              <div class="card-3d-wrapper">
+              <div class="card-3d-wrapper" role="button" tabindex="0" data-activate aria-expanded="false">
                 <div class="card-3d">
                   <!-- Front Side -->
                   <div class="card-front">
@@ -599,7 +601,7 @@ export function renderMITab(container) {
         
         <div class="flashcard-deck">
           ${oarsCards.map((card, idx) => `
-            <div class="card-3d-wrapper">
+            <div class="card-3d-wrapper" role="button" tabindex="0" data-activate aria-expanded="false">
               <div class="card-3d">
                 <!-- Front Side -->
                 <div class="card-front" style="border-left:4px solid var(--accent-amber);">
@@ -641,8 +643,15 @@ export function renderMITab(container) {
     `;
     
   } else if (state.activeTheorySubTab === "test") {
-    // Gamified OARS Matcher 2.5
-    const gameData = data.oars_game[state.miGameIndex];
+    // M12 / D26：逐題學習者模型 + 錯題重現模式
+    const practiceSummary = computePracticeSummary(state.practiceAttempts);
+    const wrongIdSet = new Set(practiceSummary.wrongItemIds);
+    const isReviewMode = !!state.miReviewWrongOnly && wrongIdSet.size > 0;
+    const activeDeck = isReviewMode
+      ? data.oars_game.filter(item => wrongIdSet.has(item.id))
+      : data.oars_game;
+
+    const gameData = activeDeck[state.miGameIndex];
 
     if (!gameData) {
       // Record progress
@@ -650,45 +659,22 @@ export function renderMITab(container) {
         state.theoryProgress.mi.test = true;
         saveTheoryProgress();
       }
-
-      // Milestone 7：徽章判定移入 evaluateAchievement()，只有真的達標才發。
-      // 舊版一律 checkAndUnlockAchievements("theory_explorer") —— 走到最後一題就給，
-      // 不看分數、不看另外兩個理論分頁，與徽章描述「完美通過」相矛盾。
       checkAndUnlockAchievements("theory_explorer");
 
-      // 滿分由題庫計算，不寫死 100 —— Training Lead 增減題目時自動跟隨。
-      const maxScore = miDrillMaxScore(data.oars_game);
+      const maxScore = miDrillMaxScore(activeDeck);
       const ratio = maxScore > 0 ? state.miGameScore / maxScore : 0;
-      const questionCount = data.oars_game.length;
+      const questionCount = activeDeck.length;
+      const remainingWrong = computePracticeSummary(state.practiceAttempts).wrongItemIds.length;
 
-      const completedTitle = state.locale === "en"
-        ? "MI OARS Matcher Challenge complete"
-        : state.locale === "zh-CN" ? "MI OARS 实战配对挑战完成" : "MI OARS 實戰配對挑戰完成";
+      const completedTitle = isReviewMode ? "MI 錯題強化練習完成" : "MI OARS 實戰配對挑戰完成";
+      const verdict = ratio >= 1
+        ? "你在每一題都選中了最貼近 OARS 精神的回應。"
+        : ratio >= 0.8
+        ? "大部分題目你都選中了 OARS 回應，仍有幾題落回給建議。"
+        : "有幾題你選了說教／過早給建議的回應 —— 那正是「糾正反射」出現的位置。系統已記下這些題目，隨時可開啟錯題重練。";
 
-      // 據實陳述得分，不作未達標的掌握宣稱。全選說教型答案在舊版同樣顯示
-      // 「你已基本掌握」—— PRD v4「No Claim Without Evidence」禁止之列。
-      let verdict;
-      if (state.locale === "en") {
-        verdict = ratio >= 1
-          ? "You chose the strongest OARS response on every item."
-          : ratio >= 0.8
-          ? "Most items drew an OARS response; a few fell back on advice-giving."
-          : "Several items drew advice-giving rather than an OARS response — that is where the righting reflex shows up.";
-      } else {
-        verdict = ratio >= 1
-          ? "你在每一題都選中了最貼近 OARS 精神的回應。"
-          : ratio >= 0.8
-          ? "大部分題目你都選中了 OARS 回應，仍有幾題落回給建議。"
-          : "有幾題你選了說教／過早給建議的回應 —— 那正是「糾正反射」出現的位置。回顧那幾題的解說，比再走一次更有用。";
-      }
+      const completedDesc = `你完成了全部 ${questionCount} 題，得分 <strong style="color:var(--accent-green); font-size:1.2rem;">${state.miGameScore}</strong> / ${maxScore} 分。${verdict}`;
 
-      const completedDesc = state.locale === "en"
-        ? `You answered all ${questionCount} items and scored <strong style="color:var(--accent-green); font-size:1.2rem;">${state.miGameScore}</strong> / ${maxScore}. ${verdict}`
-        : `你完成了全部 ${questionCount} 題，得分 <strong style="color:var(--accent-green); font-size:1.2rem;">${state.miGameScore}</strong> / ${maxScore} 分。${verdict}`;
-      const btnRetry = state.locale === "en" ? "Retry Challenge" : "重新挑戰";
-      const btnBack = state.locale === "en" ? "Back to Study" : "回到自學理論";
-
-      // Game completed, render reset
       container.innerHTML = `
         <div class="glass-card text-center" style="padding:48px 24px; text-align:center;">
           <div style="font-size:4rem; margin-bottom:16px;">${ratio >= 1 ? "🏆" : "📋"}</div>
@@ -696,34 +682,63 @@ export function renderMITab(container) {
           <p style="color:var(--text-muted); max-width:520px; margin:0 auto 24px; line-height:1.5;">
             ${completedDesc}
           </p>
-          <div style="display:flex; justify-content:center; gap:16px;">
-            <button class="btn btn-primary" id="reset-mi-game-btn"><i class="fa-solid fa-arrows-rotate"></i> ${btnRetry}</button>
-            <button class="btn" id="mi-back-to-info-btn">${btnBack}</button>
+          <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+            ${remainingWrong > 0 ? `<button class="btn btn-cyan" id="review-wrong-mi-btn"><i class="fa-solid fa-bullseye"></i> 優先重練錯題（${remainingWrong} 題待加強）</button>` : ""}
+            <button class="btn btn-primary" id="reset-mi-game-btn"><i class="fa-solid fa-arrows-rotate"></i> 重新挑戰全部題目</button>
+            <button class="btn" id="mi-back-to-info-btn">回到自學理論</button>
           </div>
         </div>
       `;
+      const reviewWrongBtn = document.getElementById("review-wrong-mi-btn");
+      if (reviewWrongBtn) {
+        reviewWrongBtn.addEventListener("click", () => {
+          state.miReviewWrongOnly = true;
+          state.miGameScore = 0;
+          state.miGameIndex = 0;
+          renderMITab(container);
+        });
+      }
       document.getElementById("reset-mi-game-btn").addEventListener("click", () => {
+        state.miReviewWrongOnly = false;
         state.miGameScore = 0;
         state.miGameIndex = 0;
         renderMITab(container);
       });
       document.getElementById("mi-back-to-info-btn").addEventListener("click", () => {
+        state.miReviewWrongOnly = false;
         state.activeTheorySubTab = "info";
-        renderTheoryHub(container.parentNode.parentNode); // parent render
+        renderTheoryHub(container.parentNode.parentNode);
       });
       return;
     }
 
     container.innerHTML = `
       <div class="glass-card mi-game-container">
+        ${practiceSummary.wrongItemIds.length > 0 ? `
+          <div role="status" style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 12px; border-radius:8px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.35); margin-bottom:10px; font-size:0.78rem;">
+            <span style="color:var(--accent-amber); font-weight:700;">
+              <i class="fa-solid fa-bullseye"></i>
+              ${isReviewMode
+                ? `錯題強化模式進行中（待加強 ${activeDeck.length} 題）`
+                : `系統紀錄顯示你有 ${practiceSummary.wrongItemIds.length} 題曾答錯，建議優先針對弱項重練。`}
+            </span>
+            <button type="button" class="btn" id="toggle-mi-review-mode-btn" style="padding:4px 10px; font-size:0.74rem;">
+              ${isReviewMode ? "切回全部題目" : `只練錯題 (${practiceSummary.wrongItemIds.length})`}
+            </button>
+          </div>
+        ` : ""}
+
         <!-- Progress and Score Bar -->
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span class="tag tag-amber" style="font-size:0.8rem; font-weight:800;">
-            <i class="fa-solid fa-gamepad"></i> 挑戰關卡 ${state.miGameIndex + 1} / ${data.oars_game.length}
-          </span>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span class="tag tag-amber" style="font-size:0.8rem; font-weight:800;">
+              <i class="fa-solid fa-gamepad"></i> 挑戰關卡 ${state.miGameIndex + 1} / ${activeDeck.length}
+            </span>
+            ${gameData.stage ? `<span class="tag tag-cyan" style="font-size:0.72rem;">動機階段：${escHtml(gameData.stage)}</span>` : ""}
+          </div>
           <div style="display:flex; align-items:center; gap:8px;">
             <div style="width:120px; background:rgba(255,255,255,0.06); height:8px; border-radius:4px; overflow:hidden;">
-              <div style="width:${(state.miGameIndex / data.oars_game.length) * 100}%; background:var(--accent-green); height:100%; transition:width 0.4s ease;"></div>
+              <div style="width:${(state.miGameIndex / activeDeck.length) * 100}%; background:var(--accent-green); height:100%; transition:width 0.4s ease;"></div>
             </div>
             <span style="font-size:0.9rem; font-weight:800; color:var(--accent-green);">累積積分：${state.miGameScore} 分</span>
           </div>
@@ -736,13 +751,13 @@ export function renderMITab(container) {
         </div>
 
         <p style="font-size:0.88rem; color:var(--text-muted); line-height:1.4;">
-          <strong>小組共同研習挑戰：</strong>請選擇最符合 <b>動機式訪談 (MI) 的專業共情技巧</b>，並能最大化激發案主自主改變動機的回應（避開強加指責與說教反射）：
+          <strong>小組共同研習挑戰：</strong>請選擇最符合 <b>動機式訪談 (MI) 的專業共情技巧</b>，並能最大化激發案主自主改變動機的回應（可用鍵盤 Tab / Enter 選擇）：
         </p>
 
         <!-- Options Grid -->
-        <div class="oars-grid">
+        <div class="oars-grid" role="radiogroup" aria-label="MI OARS 回應選項">
           ${gameData.options.map((opt, idx) => `
-            <div class="oars-option-card" data-idx="${idx}" style="perspective:1000px;">
+            <div class="oars-option-card" role="radio" aria-checked="false" tabindex="0" data-activate data-idx="${idx}" style="perspective:1000px;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                 <span class="oars-badge ${
                   opt.type === 'open_question' ? 'badge-open' :
@@ -768,6 +783,16 @@ export function renderMITab(container) {
       </div>
     `;
 
+    const toggleReviewBtn = document.getElementById("toggle-mi-review-mode-btn");
+    if (toggleReviewBtn) {
+      toggleReviewBtn.addEventListener("click", () => {
+        state.miReviewWrongOnly = !isReviewMode;
+        state.miGameScore = 0;
+        state.miGameIndex = 0;
+        renderMITab(container);
+      });
+    }
+
     // Attach card click handlers
     const cards = container.querySelectorAll(".oars-option-card");
     const nextBtn = document.getElementById("mi-next-btn");
@@ -779,14 +804,25 @@ export function renderMITab(container) {
 
         const idx = parseInt(card.getAttribute("data-idx"));
         const option = gameData.options[idx];
-        
+        const maxOptionScore = Math.max(...gameData.options.map(o => o.score || 0));
+        const isCorrect = option.score >= 8;
+
         // Calculate and add score
         state.miGameScore += option.score;
 
+        // M12 / D26：逐題持久化作答紀錄至 IndexedDB 保險箱
+        persistPracticeAttempt({
+          kind: "mi_drill",
+          itemId: gameData.id || `mi_q_${state.miGameIndex}`,
+          correct: isCorrect,
+          score: option.score,
+          maxScore: maxOptionScore
+        });
+
         // If high score (>=8), trigger premium particle confetti burst from click point!
-        if (option.score >= 8) {
+        if (isCorrect) {
           AudioSynth.playSuccess();
-          triggerConfetti(e.clientX, e.clientY + window.scrollY);
+          triggerConfetti(e.clientX || window.innerWidth / 2, (e.clientY || window.innerHeight / 2) + window.scrollY);
         } else {
           AudioSynth.playError();
         }
@@ -804,6 +840,7 @@ export function renderMITab(container) {
             <p style="color:var(--text-main); font-size:0.78rem; line-height:1.4;">${opt.feedback}</p>
           `;
           
+          c.setAttribute("aria-checked", i === idx ? "true" : "false");
           if (i === idx) {
             c.classList.add("selected");
             c.style.borderColor = opt.score >= 8 ? "var(--accent-green)" : "var(--accent-rose)";
@@ -813,6 +850,7 @@ export function renderMITab(container) {
 
         // Show next button
         nextBtn.style.display = "inline-flex";
+        nextBtn.focus();
       });
     });
 
@@ -953,7 +991,7 @@ export function renderICFTab(container) {
         
         <div class="flashcard-deck">
           ${icfCards.map((card, idx) => `
-            <div class="card-3d-wrapper">
+            <div class="card-3d-wrapper" role="button" tabindex="0" data-activate aria-expanded="false">
               <div class="card-3d">
                 <!-- Front Side -->
                 <div class="card-front" style="border-left:4px solid var(--accent-cyan);">
@@ -1050,7 +1088,7 @@ export function renderICFTab(container) {
         </div>
 
         <!-- Supervisor AI Status Banner -->
-        <div style="background:${
+        <div role="status" aria-live="polite" style="background:${
           state.icfSandboxStatusType === 'success' ? 'rgba(16, 185, 129, 0.06)' :
           state.icfSandboxStatusType === 'error' ? 'rgba(244, 63, 94, 0.06)' : 'rgba(255,255,255,0.02)'
         }; border-left: 4px solid ${
@@ -1084,13 +1122,17 @@ export function renderICFTab(container) {
                 待分類特徵因子 (${unmapped.length} 個)
               </h4>
               <p style="font-size:0.75rem; color:var(--text-muted); line-height:1.4;">
-                <span style="color:var(--accent-cyan); font-weight:700;"><i class="fa-solid fa-computer-mouse"></i> 電腦端：</span> 拖曳左側標籤至右側對應盒子。<br>
-                <span style="color:var(--accent-purple); font-weight:700;"><i class="fa-solid fa-fingerprint"></i> 流動端/平板：</span> 點擊左側標籤（亮起紫色），再點擊右側目標盒子即可完成吸附。
+                <span style="color:var(--accent-cyan); font-weight:700;"><i class="fa-solid fa-computer-mouse"></i> 滑鼠／觸控：</span> 拖曳或點選左側標籤，再點右側目標盒子。<br>
+                <span style="color:var(--accent-purple); font-weight:700;"><i class="fa-solid fa-keyboard"></i> 鍵盤操作：</span> 方向鍵瀏覽因子並按 Enter 選取，再用方向鍵選右側維度標題按 Enter 放入（Escape 取消）。
               </p>
               
-              <div id="icf-sandbox-pool" style="display:flex; flex-direction:column; gap:8px;">
-                ${unmapped.map(f => `
+              <div id="icf-sandbox-pool" role="listbox" aria-label="待分類特徵因子" style="display:flex; flex-direction:column; gap:8px;">
+                ${unmapped.map((f, idx) => `
                   <div class="icf-source-factor ${state.icfSandboxSelectedTouchId === f.id ? 'selected-touch' : ''}" 
+                       role="option"
+                       aria-selected="${state.icfSandboxSelectedTouchId === f.id ? 'true' : 'false'}"
+                       tabindex="${idx === 0 ? '0' : '-1'}"
+                       data-activate
                        draggable="true" 
                        id="${f.id}" 
                        data-type="${f.type}" 
@@ -1221,29 +1263,65 @@ export function renderICFTab(container) {
       return;
     }
 
-    // Attach Drag and Drop Events
-    const factorCards = container.querySelectorAll(".icf-source-factor");
-    const zones = container.querySelectorAll(".icf-drop-zone");
+    // Attach Drag, Drop & M10 Keyboard Roving Navigation Events
+    const factorCards = Array.from(container.querySelectorAll(".icf-source-factor"));
+    const zones = Array.from(container.querySelectorAll(".icf-drop-zone"));
+    const zoneHeaders = zones.map((z, idx) => {
+      const h = z.querySelector("h4");
+      if (h) {
+        h.classList.add("icf-zone-header-btn");
+        h.setAttribute("role", "button");
+        h.setAttribute("tabindex", idx === 0 ? "0" : "-1");
+        h.setAttribute("data-activate", "");
+        updateZoneAccessibleName(z, getICFCategoryChineseName(z.getAttribute("data-zone")));
+      }
+      return h;
+    }).filter(Boolean);
+
+    bindRovingNavigation(factorCards, "vertical");
+    bindRovingNavigation(zoneHeaders, "horizontal");
 
     factorCards.forEach(card => {
       card.addEventListener("dragstart", (e) => {
         e.dataTransfer.setData("text/plain", card.id);
-        // Clear touch selections if dragging
         state.icfSandboxSelectedTouchId = null;
       });
 
-      // Mobile Touch click select
       card.addEventListener("click", () => {
         if (state.icfSandboxSelectedTouchId === card.id) {
           state.icfSandboxSelectedTouchId = null;
+          renderICFTab(container);
         } else {
           state.icfSandboxSelectedTouchId = card.id;
+          renderICFTab(container);
+          const firstZoneHeader = container.querySelector(".icf-drop-zone h4");
+          if (firstZoneHeader) firstZoneHeader.focus();
         }
-        renderICFTab(container); // visual state re-render
+      });
+
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && state.icfSandboxSelectedTouchId) {
+          e.preventDefault();
+          state.icfSandboxSelectedTouchId = null;
+          renderICFTab(container);
+        }
       });
     });
 
     zones.forEach(zone => {
+      const header = zone.querySelector("h4");
+      if (header) {
+        header.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && state.icfSandboxSelectedTouchId) {
+            e.preventDefault();
+            state.icfSandboxSelectedTouchId = null;
+            renderICFTab(container);
+            const firstFactor = container.querySelector(".icf-source-factor");
+            if (firstFactor) firstFactor.focus();
+          }
+        });
+      }
+
       zone.addEventListener("dragover", (e) => {
         e.preventDefault();
         zone.classList.add("dragover");
@@ -1261,13 +1339,15 @@ export function renderICFTab(container) {
         evaluateICFSandboxMatch(factorId, zoneType, zone, container, e.clientX, e.clientY);
       });
 
-      // Click zone fallback for touch/hybrid controls
+      // Click zone or keyboard-activated zone header places selected factor
       zone.addEventListener("click", (e) => {
         if (state.icfSandboxSelectedTouchId) {
           const factorId = state.icfSandboxSelectedTouchId;
           const zoneType = zone.getAttribute("data-zone");
           state.icfSandboxSelectedTouchId = null; // consume
           evaluateICFSandboxMatch(factorId, zoneType, zone, container, e.clientX, e.clientY);
+          const nextFactor = container.querySelector(".icf-source-factor") || container.querySelector("#btn-restart-sandbox");
+          if (nextFactor) nextFactor.focus();
         }
       });
     });
@@ -1301,18 +1381,21 @@ export function evaluateICFSandboxMatch(factorId, zoneType, zoneEl, container, c
     const targetY = clientY || window.innerHeight / 2;
     triggerConfetti(targetX, targetY + window.scrollY);
 
-    // If sandbox completed, send high level AI supervision report
+    // If sandbox completed, persist practice attempt (M12 / D26) & update theory progress
     if (state.icfSandboxFactors.every(f => f.mappedZone !== null)) {
-      const selectedCase = state.activeCase || state.cases[0];
+      const selectedCase = state.cases.find(c => c.id === state.icfSandboxCaseId) || state.activeCase || state.cases[0];
       if (state.theoryProgress) {
         state.theoryProgress.icf.test = true;
         saveTheoryProgress();
       }
-      state.icfSandboxStatus = state.locale === "en"
-        ? `【Mission Accomplished!】 Congratulations on completing the biopsychosocial diagnosis for ${escHtml(selectedCase.name)}!`
-        : state.locale === "zh-CN"
-        ? `【大功告成！】恭喜同工完成${escHtml(selectedCase.name)}的全人 biopsychosocial 职业复康诊断！`
-        : `【大功告成！】恭喜同工完成${escHtml(selectedCase.name)}的全人 biopsychosocial 職業復康診斷！`;
+      persistPracticeAttempt({
+        kind: "icf_sandbox",
+        itemId: selectedCase.id,
+        correct: true,
+        score: state.icfSandboxScore,
+        maxScore: state.icfSandboxFactors.length * 10
+      }).then(() => checkAndUnlockAchievements("icf_expert"));
+      state.icfSandboxStatus = `【大功告成！】恭喜同工完成${escHtml(selectedCase.name)}的全人 biopsychosocial 職業復康診斷！`;
     }
 
     renderICFTab(container);

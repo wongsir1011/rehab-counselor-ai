@@ -3,6 +3,7 @@ import { escHtml, formatSessionNotesForDisplay } from "../utils/sanitize.js";
 import { exportSessionReport } from "../utils/exportReport.js";
 import { state, t } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
+import { enhanceModalDialog } from "../core/a11y.js";
 import { hasEvaluation, computeCounselorRecord, radarPolygonPoints, practiceSupportNoticeHTML } from "../core/record.js";
 import { renderAchievementsWall } from "../core/achievements.js";
 import { switchView } from "../core/router.js";
@@ -329,7 +330,7 @@ export function renderAnalytics(container) {
           const evaluated = hasEvaluation(session);
           const avgScore = evaluated ? Math.round((session.report.scores.empathy + session.report.scores.changeTalk + session.report.scores.actFlexibility + session.report.scores.icfAccuracy + session.report.scores.actionPlanning) / 5) : null;
           return `
-            <div class="history-card" data-session-id="${escHtml(session.id)}">
+            <div class="history-card" role="button" tabindex="0" data-activate aria-label="查看面談紀錄：${escHtml(session.caseName)}（${escHtml(session.date)}）" data-session-id="${escHtml(session.id)}">
               <div class="history-card-header">
                 <span class="history-card-avatar">${escHtml(session.caseAvatar)}</span>
                 <span class="history-card-date">${escHtml(session.date)}</span>
@@ -434,7 +435,7 @@ export function renderAnalytics(container) {
         </h3>
         
         <!-- Dynamic Interactive SVG radar representation -->
-        <svg width="220" height="220" viewBox="0 0 200 200" style="margin:4px 0; z-index:2;">
+        <svg width="220" height="220" viewBox="0 0 200 200" role="img" aria-label="${escHtml(record.radar ? `綜合復康輔導實踐力雷達圖：傾聽共情 ${record.radar.empathy} 分、改變談話 ${record.radar.changeTalk} 分、心理解離 ${record.radar.defusion} 分、全人評估 ${record.radar.icf} 分、承諾行動 ${record.radar.action} 分` : "尚無已評估的面談紀錄")}" style="margin:4px 0; z-index:2;">
           <!-- Radar grid rings -->
           <circle cx="100" cy="100" r="80" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1"/>
           <circle cx="100" cy="100" r="60" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1"/>
@@ -454,11 +455,11 @@ export function renderAnalytics(container) {
             : `<text x="100" y="103" fill="var(--text-muted)" font-size="9" text-anchor="middle" style="font-weight:700;">${state.locale === "en" ? "No record yet" : "尚無紀錄"}</text>`}
 
           <!-- Interactive Dot Markers at maximum radius -->
-          <circle class="radar-dot" data-dim="0" cx="100" cy="20" r="4.5" fill="var(--accent-purple)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-purple));"></circle>
-          <circle class="radar-dot" data-dim="1" cx="176" cy="76" r="4.5" fill="var(--accent-rose)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-rose));"></circle>
-          <circle class="radar-dot" data-dim="2" cx="147" cy="165" r="4.5" fill="var(--accent-purple)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-purple));"></circle>
-          <circle class="radar-dot" data-dim="3" cx="53" cy="165" r="4.5" fill="var(--accent-amber)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-amber));"></circle>
-          <circle class="radar-dot" data-dim="4" cx="24" cy="76" r="4.5" fill="var(--accent-cyan)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-cyan));"></circle>
+          <circle class="radar-dot" role="button" tabindex="0" data-activate aria-label="檢視傾聽共情維度建議" data-dim="0" cx="100" cy="20" r="4.5" fill="var(--accent-purple)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-purple));"></circle>
+          <circle class="radar-dot" role="button" tabindex="0" data-activate aria-label="檢視改變談話維度建議" data-dim="1" cx="176" cy="76" r="4.5" fill="var(--accent-rose)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-rose));"></circle>
+          <circle class="radar-dot" role="button" tabindex="0" data-activate aria-label="檢視心理解離維度建議" data-dim="2" cx="147" cy="165" r="4.5" fill="var(--accent-purple)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-purple));"></circle>
+          <circle class="radar-dot" role="button" tabindex="0" data-activate aria-label="檢視環境與個人診斷維度建議" data-dim="3" cx="53" cy="165" r="4.5" fill="var(--accent-amber)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-amber));"></circle>
+          <circle class="radar-dot" role="button" tabindex="0" data-activate aria-label="檢視漸進式行動計劃維度建議" data-dim="4" cx="24" cy="76" r="4.5" fill="var(--accent-cyan)" style="cursor:pointer; transition: r 0.2s, fill 0.2s; filter:drop-shadow(0 0 4px var(--accent-cyan));"></circle>
 
           <!-- Clickable Axis Labels -->
           <text class="radar-label" data-dim="0" x="100" y="15" fill="var(--text-muted)" font-size="8" text-anchor="middle" style="cursor:pointer; font-weight:700; transition: fill 0.2s, font-size 0.2s;">${state.locale === "en" ? "Empathy (MI)" : "傾聽共情 (MI)"}</text>
@@ -629,7 +630,7 @@ export function renderAnalytics(container) {
       const sessionId = card.getAttribute("data-session-id");
       const foundSession = historySessions.find(s => s.id === sessionId);
       if (foundSession) {
-        showSessionDetailPopup(foundSession);
+        showSessionDetailPopup(foundSession, card);
       }
     });
   });
@@ -738,7 +739,7 @@ export function renderSessionNotEvaluatedCard() {
   `;
 }
 
-export function showSessionDetailPopup(session) {
+export function showSessionDetailPopup(session, triggerEl = null) {
   // Play click sound
   AudioSynth.playClick();
 
@@ -752,47 +753,42 @@ export function showSessionDetailPopup(session) {
   }
 
   const evaluated = hasEvaluation(session);
-
-  // D20(b)：舊版在未評估時把五維解構為 0，然後照樣畫雷達與「同理反映 0 / 改變談話 0」，
-  // 標題仍是「本次面談技巧評分」。收縮到圓心的五邊形讀起來是「這場拿了 0 分」，
-  // 而事實是這場從未被評估。零填充的解構整個刪除 —— 它就是缺陷本身。
   const scoreBlockHTML = evaluated
     ? renderSessionScoreCard(session.report.scores)
     : renderSessionNotEvaluatedCard();
+
+  overlay.setAttribute("aria-labelledby", "popup-session-title");
 
   // Render full detailed portfolio
   overlay.innerHTML = `
     <div class="popup-content">
       <div class="popup-header">
-        <h3 class="popup-title">
+        <h3 class="popup-title" id="popup-session-title">
           <i class="fa-solid fa-folder-open" style="color:var(--accent-purple); margin-right:8px;"></i>
-          ${state.locale === "en" ? "Session Portfolio Review" : state.locale === "zh-CN" ? "面谈历程全息查看" : "面談歷程全息查看"}：${escHtml(session.caseName)}
+          面談歷程全息查看：${escHtml(session.caseName)}
         </h3>
-        <button class="btn btn-circle" id="popup-close-btn" style="border:none; background:transparent;" title="Close">
+        <button class="btn btn-circle" id="popup-close-btn" style="border:none; background:transparent;" title="關閉視窗" aria-label="關閉面談歷程視窗">
           <i class="fa-solid fa-xmark" style="font-size: 1.25rem;"></i>
         </button>
       </div>
       <div class="popup-body">
         
         <!-- Tab controls inside popup -->
-        <div class="notes-tab-group" style="margin-bottom:12px;">
-          <div class="notes-tab active" id="tab-popup-report">${state.locale === "en" ? "Supervisor Report" : state.locale === "zh-CN" ? "督导评估报告" : "督導評估報告"}</div>
-          <div class="notes-tab" id="tab-popup-transcript">${state.locale === "en" ? "Dialogue Transcript" : state.locale === "zh-CN" ? "对话记录还原" : "對話記錄還原"}</div>
-          <div class="notes-tab" id="tab-popup-notes">${state.locale === "en" ? "My SOAP Notes" : state.locale === "zh-CN" ? "面谈日记 SOAP" : "面談日誌 SOAP"}</div>
+        <div class="notes-tab-group" role="tablist" aria-label="面談詳情分頁" style="margin-bottom:12px;">
+          <div class="notes-tab active" role="tab" tabindex="0" data-activate aria-selected="true" id="tab-popup-report">督導評估報告</div>
+          <div class="notes-tab" role="tab" tabindex="0" data-activate aria-selected="false" id="tab-popup-transcript">對話記錄與督導指引</div>
+          <div class="notes-tab" role="tab" tabindex="0" data-activate aria-selected="false" id="tab-popup-notes">面談日誌 SOAP／ICF</div>
         </div>
 
         <!-- Section 1: Supervisor Report Tab Content -->
-        <div class="popup-tab-content" id="popup-content-report">
+        <div class="popup-tab-content" id="popup-content-report" role="tabpanel">
           <div class="grid-2col" style="gap: 16px;">
-            <!-- Milestone 7：有評估畫分數卡，無評估畫說明卡，不再以 0 填充 -->
             ${scoreBlockHTML}
 
-            <!-- Report summary feedback（Milestone 7：未評估時整塊略去，
-                 說明已由左側說明卡承擔，重覆兩次反而模糊了訊息） -->
             ${evaluated ? `
             <div style="display:flex; flex-direction:column; gap:12px;">
               <h4 style="font-size:0.9rem; font-weight:800; color:var(--text-bright); display:flex; align-items:center; gap:6px;">
-                <i class="fa-solid fa-user-tie" style="color:var(--accent-cyan);"></i> ${state.locale === "en" ? "Clinical Summary Feedback" : "督導意見總結"}
+                <i class="fa-solid fa-user-tie" style="color:var(--accent-cyan);"></i> 督導意見總結
               </h4>
               <p style="font-size:0.8rem; color:var(--text-main); line-height:1.6; background:var(--nested-bg-faint); padding:12px; border-radius:8px; border-left:4px solid var(--accent-cyan); max-height:220px; overflow-y:auto;">
                 ${escHtml(session.report.summary).replace(/\n/g, "<br>")}
@@ -801,35 +797,41 @@ export function showSessionDetailPopup(session) {
           </div>
         </div>
 
-        <!-- Section 2: Dialogue Transcript Tab Content -->
-        <div class="popup-tab-content" id="popup-content-transcript" style="display:none;">
+        <!-- Section 2: Dialogue Transcript + Turn-by-Turn Supervisor Guidance (M11 / D27) -->
+        <div class="popup-tab-content" id="popup-content-transcript" role="tabpanel" style="display:none;">
           <div class="chat-history-container" style="max-height: 380px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 12px; background: var(--nested-bg-medium); border-radius: 8px;">
             ${session.history.map(msg => {
               const isUser = msg.role === "user";
+              const hintMarkup = (!isUser && msg.coachHint)
+                ? `<div style="margin-top:8px; padding:8px 10px; background:rgba(6,182,212,0.08); border-left:3px solid var(--accent-cyan); border-radius:6px; font-size:0.78rem; color:var(--text-main); line-height:1.5;">
+                     <strong style="color:var(--accent-cyan);"><i class="fa-solid fa-user-tie"></i> 當時 AI 督導提示：</strong><br>${escHtml(msg.coachHint).replace(/\n/g, "<br>")}
+                   </div>`
+                : "";
               return `
-                <div class="chat-bubble ${isUser ? 'bubble-user' : 'bubble-assistant'}${msg.scripted ? ' bubble-scripted' : ''}" style="margin: 4px 0; max-width: 80%; ${isUser ? 'align-self: flex-end;' : 'align-self: flex-start;'}">
-                  <div class="bubble-meta">${isUser ? (state.locale === "en" ? "Rehab Staff" : "諮商師(你)") : escHtml(session.caseName)}${msg.scripted ? `<span class="bubble-scripted-tag"><i class="fa-solid fa-clapperboard"></i> 示範劇本</span>` : ""}</div>
+                <div class="chat-bubble ${isUser ? 'bubble-user' : 'bubble-assistant'}${msg.scripted ? ' bubble-scripted' : ''}" style="margin: 4px 0; max-width: 85%; ${isUser ? 'align-self: flex-end;' : 'align-self: flex-start;'}">
+                  <div class="bubble-meta">${isUser ? "輔導員 (你)" : escHtml(session.caseName)}${msg.scripted ? `<span class="bubble-scripted-tag"><i class="fa-solid fa-clapperboard"></i> 示範劇本</span>` : ""}</div>
                   <div class="bubble-text" style="font-size:0.85rem; line-height:1.5;">${escHtml(msg.text)}</div>
+                  ${hintMarkup}
                 </div>
               `;
             }).join("")}
           </div>
         </div>
 
-        <!-- Section 3: SOAP Notes Tab Content -->
-        <div class="popup-tab-content" id="popup-content-notes" style="display:none;">
+        <!-- Section 3: SOAP & ICF Notes Tab Content -->
+        <div class="popup-tab-content" id="popup-content-notes" role="tabpanel" style="display:none;">
           <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 16px; min-height: 200px;">
             <h4 style="font-size:0.88rem; font-weight:700; color:var(--text-bright); margin-bottom:8px;">
-              <i class="fa-solid fa-pen-to-square"></i> ${state.locale === "en" ? "Session Log Backups" : "面談日誌備份"}
+              <i class="fa-solid fa-pen-to-square"></i> 面談日誌備份
             </h4>
-            <pre style="font-family:inherit; font-size:0.85rem; color:var(--text-main); white-space:pre-wrap; line-height:1.6;">${escHtml(formatSessionNotesForDisplay(session.notes, state.locale === "en" ? "No notes recorded for this session." : "本次面談未撰寫任何日誌記錄。"))}</pre>
+            <pre style="font-family:inherit; font-size:0.85rem; color:var(--text-main); white-space:pre-wrap; line-height:1.6;">${escHtml(formatSessionNotesForDisplay(session.notes, "本次面談未撰寫任何日誌記錄。"))}</pre>
           </div>
         </div>
 
       </div>
       <div class="popup-footer">
-        <button class="btn btn-cyan" id="popup-export-btn" style="margin-right:10px;"><i class="fa-solid fa-download"></i> ${state.locale === "en" ? "Export Report" : "匯出報告"}</button>
-        <button class="btn" id="popup-close-confirm-btn">${state.locale === "en" ? "Close" : "關閉"}</button>
+        <button class="btn btn-cyan" id="popup-export-btn" style="margin-right:10px;"><i class="fa-solid fa-download"></i> 匯出報告</button>
+        <button class="btn" id="popup-close-confirm-btn">關閉</button>
       </div>
     </div>
   `;
@@ -845,10 +847,14 @@ export function showSessionDetailPopup(session) {
 
   function switchPopupTab(activeTab, activeContent) {
     AudioSynth.playClick();
-    [tabReport, tabTranscript, tabNotes].forEach(t => t.classList.remove("active"));
+    [tabReport, tabTranscript, tabNotes].forEach(t => {
+      t.classList.remove("active");
+      t.setAttribute("aria-selected", "false");
+    });
     [contentReport, contentTranscript, contentNotes].forEach(c => c.style.display = "none");
     
     activeTab.classList.add("active");
+    activeTab.setAttribute("aria-selected", "true");
     activeContent.style.display = "block";
   }
 
@@ -862,17 +868,25 @@ export function showSessionDetailPopup(session) {
     exportSessionReport(session.report, session);
   });
 
-  // Close event listeners
+  // Close event listeners with M10 focus restoration
+  let cleanupDialog = null;
   const closePopup = () => {
     AudioSynth.playClick();
     overlay.classList.remove("show");
+    if (cleanupDialog) {
+      cleanupDialog();
+      cleanupDialog = null;
+    }
   };
 
   overlay.querySelector("#popup-close-btn").addEventListener("click", closePopup);
   overlay.querySelector("#popup-close-confirm-btn").addEventListener("click", closePopup);
 
-  // Trigger animation show
-  setTimeout(() => overlay.classList.add("show"), 50);
+  // Trigger animation show & trap focus
+  setTimeout(() => {
+    overlay.classList.add("show");
+    cleanupDialog = enhanceModalDialog(overlay, closePopup, triggerEl);
+  }, 50);
 }
 
 /* ==========================================================================

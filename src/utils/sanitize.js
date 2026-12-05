@@ -134,6 +134,26 @@ export function sanitizeImportedCase(raw) {
       }));
   }
 
+  // M11 / D25：保留白名單化的風險披露設定，讓培訓主管可透過 JSON／基因碼匯入危機演練個案
+  if (raw.risk_profile && typeof raw.risk_profile === "object" && !Array.isArray(raw.risk_profile)) {
+    const rp = raw.risk_profile;
+    const cleanedContacts = Array.isArray(rp.referral_contacts)
+      ? rp.referral_contacts
+          .filter(c => c && typeof c === "object" && typeof c.name === "string" && typeof c.phone === "string")
+          .map(c => ({ name: c.name.trim(), phone: c.phone.trim() }))
+          .filter(c => c.name && c.phone)
+      : undefined;
+    out.risk_profile = {
+      category: typeof rp.category === "string" ? rp.category : "clinical_risk",
+      label: typeof rp.label === "string" ? rp.label : "高風險臨床披露演練",
+      warning: typeof rp.warning === "string" ? rp.warning : "",
+      escalation_steps: Array.isArray(rp.escalation_steps)
+        ? rp.escalation_steps.filter(s => typeof s === "string" && s.trim())
+        : undefined,
+      referral_contacts: cleanedContacts && cleanedContacts.length > 0 ? cleanedContacts : undefined
+    };
+  }
+
   return Object.assign({}, out);
 }
 
@@ -228,4 +248,31 @@ export function safeRemoveStorage(key) {
     console.warn(`[Storage] 移除 ${key} 失敗：`, e);
     return false;
   }
+}
+
+const PRACTICE_KINDS = new Set(["mi_drill", "act_test", "icf_sandbox", "case_created"]);
+
+/**
+ * Validate and rebuild an item-level practice attempt record (M12 / D26).
+ */
+export function sanitizePracticeAttempt(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (typeof raw.id !== "string" || !raw.id.trim()) return null;
+  if (typeof raw.kind !== "string" || !PRACTICE_KINDS.has(raw.kind)) return null;
+  if (typeof raw.itemId !== "string" || !raw.itemId.trim()) return null;
+
+  const score = Number.isFinite(Number(raw.score)) ? Number(raw.score) : 0;
+  const maxScore = Number.isFinite(Number(raw.maxScore)) ? Number(raw.maxScore) : 0;
+
+  return {
+    id: raw.id.trim(),
+    kind: raw.kind,
+    itemId: raw.itemId.trim(),
+    correct: !!raw.correct,
+    score: Math.max(0, score),
+    maxScore: Math.max(0, maxScore),
+    timestamp: typeof raw.timestamp === "string" && raw.timestamp.trim()
+      ? raw.timestamp.trim()
+      : new Date().toISOString()
+  };
 }

@@ -1,0 +1,93 @@
+{
+  "achievements": [
+    {
+      "id": "first_session",
+      "name": "初試啼聲",
+      "icon": "fa-trophy",
+      "description": "完成第一次案主模擬對話，並取得 AI 臨床評估報告（離線示範沒有評估，不計）。",
+      "color": "var(--accent-purple)"
+    },
+    {
+      "id": "empathy_master",
+      "name": "同理心大師",
+      "icon": "fa-heart",
+      "description": "在諮商督導報告中，同理心 (MI OARS) 評定達到 90 分或以上。",
+      "color": "var(--accent-rose)"
+    },
+    {
+      "id": "case_creator",
+      "name": "生命合成家",
+      "icon": "fa-dna",
+      "description": "在 AI 基因合成艙中，成功合成一位符合香港背景的自定義個案。",
+      "color": "var(--accent-green)"
+    },
+    {
+      "id": "icf_expert",
+      "name": "全人評估官",
+      "icon": "fa-puzzle-piece",
+      "description": "完美將案主特徵拖拽歸類放入 ICF 五大評估維度，準確率達 100%。",
+      "color": "var(--accent-cyan)"
+    },
+    {
+      "id": "theory_explorer",
+      "name": "知識探險家",
+      "icon": "fa-book-open",
+      "description": "ACT、MI、ICF 三個理論模組全部完成，且 OARS 闖關每一題都選中最高分回應。",
+      "color": "var(--accent-amber)"
+    },
+    {
+      "id": "combat_specialist",
+      "name": "實戰特工",
+      "icon": "fa-user-shield",
+      "description": "在模擬輔導室中累積完成 3 次不同案主的全套輔導對話。",
+      "color": "#6366f1"
+    }
+  ],
+  "translations": {
+    "zh-HK": {
+      "dashboard": "儀表板 Dashboard",
+      "theory": "理論學習 Hub",
+      "arena": "個案實戰 Arena",
+      "co-learning": "小組研討 Studio",
+      "analytics": "學習分析 Analytics",
+      "settings": "系統設定 Settings",
+      "dashboard_welcome": "歡迎回來，復康輔導同工",
+      "dashboard_subtitle": "今天想提升哪項專業技巧？選擇自學或進入模擬個案演練。",
+      "dashboard_progress_title": "理論學習進度",
+      "dashboard_progress_val": "已完成 {completed}/9 個模組",
+      "dashboard_hours_title": "實戰對話輪次",
+      "dashboard_hours_val": "互動 {turns} 輪",
+      "dashboard_accuracy_title": "分析平均得分",
+      "dashboard_accuracy_val": "平均 {score} 分",
+      "dashboard_accuracy_val_empty": "尚未評估 (N/A)",
+      "dashboard_cases_title": "已解鎖實戰個案",
+      "dashboard_cases_online": "Gemini 智慧連線",
+      "dashboard_cases_offline": "免密碼本地連線",
+      "star_case_title": "本日星級推薦個案 (Star Case)",
+      "star_case_desc": "系統根據你的表現，推薦今天挑戰：",
+      "mystery_box_title": "隨機實戰「盲盒」 (Daily Mystery Box)",
+      "mystery_box_desc": "時間有限？抽取一張隨機案主卡與當日情緒因子，直接啟動一場 5 分鐘高難度面談挑戰！",
+      "mystery_box_click": "點擊抽取神秘案主卡",
+      "mystery_box_sub": "抽卡即刻啟動對話模擬",
+      "mini_radar_title": "個人能力值縮影 (Competence Radar)",
+      "mini_radar_desc": "來自你已評估面談的五維平均：",
+      "counseling_room_title": "模擬輔導室",
+      "counseling_room_subtitle": "請扮演職業復康就業導師，使用 MI & ACT 技巧進行就業輔導與諮商。",
+      "api_status_badge_online": "AI 在線模式",
+      "api_status_badge_offline": "離線體驗模式 (免金鑰)",
+      "theme_toggle_btn": "切換深淺色主題",
+      "synthesis_title": "自定義個案合成基因艙",
+      "synthesis_subtitle": "配置底層神經參數，利用 Google Gemini 智慧核心，在 8 秒內注入香港社會環境變量，合成一份全套 ICF 矩陣與地道廣東話抗拒心理台詞的實戰個案。",
+      "synthesize_case_btn": "啟動生命特徵合成艙 (Begin Synthesis)",
+      "system_settings_title": "平台全局設定",
+      "system_settings_subtitle": "配置 Gemini API 金鑰、微調廣東話語音輸出，實現最佳體驗。",
+      "self_study_checklist_title": "真實自學與實戰進度清單",
+      "self_study_checklist_desc": "本機免密碼獨立運行，實時記錄你的通關歷程：",
+      "self_study_item_info": "理論自學",
+      "self_study_item_cards": "知識閃卡",
+      "self_study_item_test": "實踐測驗",
+      "self_study_status_done": "已達標",
+      "self_study_status_todo": "未完成"
+    }
+  }
+}
