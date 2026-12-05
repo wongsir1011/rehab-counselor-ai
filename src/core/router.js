@@ -1,5 +1,6 @@
 // RehabCounselor AI - View Router, Boot Lifecycle & Unsaved Interview Guard (M8)
 import { RehabCounselorDB } from "../utils/db.js";
+import { normalizeGeminiModel } from "../services/geminiService.js";
 import { safeWriteStorage } from "../utils/sanitize.js";
 import { state, t, updateStaticUIStrings, updateApiBadge } from "./state.js";
 import { AudioSynth } from "./audioSynth.js";
@@ -114,14 +115,12 @@ export function escapeHtmlText(text) {
 }
 
 export async function initApp() {
-  // 自動將廢棄/無效的模型升級至現役對應型號
-  const retiredModels = new Set(["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro", "gemini-3.1-flash-lite"]);
-  if (retiredModels.has(state.selectedModel)) {
-    const replacement = state.selectedModel === "gemini-1.5-pro"
-      ? "gemini-2.5-pro"
-      : (state.selectedModel === "gemini-3.1-flash-lite" ? "gemini-2.5-flash-lite" : "gemini-2.5-flash");
-    state.selectedModel = replacement;
-    safeWriteStorage("rehab_selected_model", replacement);
+  // 自動將廢棄／停用模型（含 gemini-2.5-flash-lite／2.5-flash／2.5-pro 等）升級並回寫至現役型號
+  const storedModel = localStorage.getItem("rehab_selected_model");
+  const normalizedModel = normalizeGeminiModel(storedModel || state.selectedModel);
+  state.selectedModel = normalizedModel;
+  if (storedModel && storedModel !== normalizedModel) {
+    safeWriteStorage("rehab_selected_model", normalizedModel);
   }
 
   // M10 / D24：啟用全域鍵盤啟用委派（[data-activate]）與圖示 aria-hidden 觀察器

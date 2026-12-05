@@ -1,11 +1,35 @@
 // RehabCounselor AI - Gemini API Client-Side Service (REST Direct Integration)
 import { sanitizeAvatar, sanitizeReport } from "../utils/sanitize.js";
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
 export const GEMINI_MODELS = {
-  "gemini-2.5-flash": "Gemini 2.5 Flash (推薦：最新效能與超高速回應)",
-  "gemini-2.5-flash-lite": "Gemini 2.5 Flash-Lite (極速：超低延遲與低成本對答)",
-  "gemini-2.5-pro": "Gemini 2.5 Pro (深度：專業臨床同理與督導評估)"
+  "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite (推薦：最新穩定、極速低成本對答)",
+  "gemini-3.8-flash": "Gemini 3.8 Flash (進階：高階粵語同理與臨床推理)",
+  "gemini-4-neon": "Gemini 4 Neon (深度：旗艦級督導評估與複雜個案分析)"
 };
+
+export const RETIRED_GEMINI_MODEL_MAP = {
+  "gemini-1.5-flash": "gemini-3.5-flash-lite",
+  "gemini-1.5-pro": "gemini-4-neon",
+  "gemini-2.0-flash": "gemini-3.5-flash-lite",
+  "gemini-2.5-flash-lite": "gemini-3.5-flash-lite",
+  "gemini-2.5-flash": "gemini-3.5-flash-lite",
+  "gemini-2.5-pro": "gemini-4-neon",
+  "gemini-3.1-flash-lite": "gemini-3.5-flash-lite",
+  "gemini-3.5-flash": "gemini-3.8-flash"
+};
+
+/**
+ * 將停用／舊版或無效的 Gemini 模型代碼正規化為現役模型，避免觸發 Google API 404/400 停用錯誤。
+ */
+export function normalizeGeminiModel(modelId) {
+  if (typeof modelId !== "string" || !modelId.trim()) return DEFAULT_GEMINI_MODEL;
+  const trimmed = modelId.trim();
+  if (trimmed in RETIRED_GEMINI_MODEL_MAP) return RETIRED_GEMINI_MODEL_MAP[trimmed];
+  if (trimmed in GEMINI_MODELS) return trimmed;
+  return DEFAULT_GEMINI_MODEL;
+}
 
 const FETCH_TIMEOUT_MS = 30000;
 const MAX_HISTORY_MESSAGES = 40;
@@ -98,7 +122,8 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
 
   // P0 安全修復：改以官方 x-goog-api-key Header 傳送金鑰，
   // 避免 API Key 暴露於 URL Query String、代理伺服器日誌或瀏覽器網路紀錄。
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const resolvedModel = normalizeGeminiModel(model);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(resolvedModel)}:generateContent`;
   
   // 建立對話格式（限制最近 MAX_HISTORY_MESSAGES 則以防超長面談爆 Token）
   const contents = [];
@@ -129,7 +154,7 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
     },
     generationConfig: {
       temperature: 0.7,
-      maxOutputTokens: 4096,
+      maxOutputTokens: 8192,
       // 傳入 responseSchema 時一併強制 JSON MIME；responseJson 保留給既有呼叫點，行為不變。
       ...((responseJson || responseSchema) ? { responseMimeType: "application/json" } : {}),
       ...(responseSchema ? { responseSchema } : {})

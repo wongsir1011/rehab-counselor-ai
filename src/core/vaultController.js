@@ -1,5 +1,6 @@
 // RehabCounselor AI - Vault Hydration, Persistence & Backup Controller (ADR-0005 / M8 / M9)
 import { MOCK_CASES } from "../data/mockData.js";
+import { normalizeGeminiModel } from "../services/geminiService.js";
 import { RehabCounselorDB, classifyVaultError } from "../utils/db.js";
 import { sanitizeUserName, sanitizePracticeAttempt, safeWriteStorage } from "../utils/sanitize.js";
 import { state, BUILTIN_CASE_IDS, normalizeTheoryProgress, updateStaticUIStrings, updateApiBadge } from "./state.js";
@@ -257,7 +258,7 @@ export function refreshStateFromLocalStorage() {
 
   // Milestone 12 / D22：單一語言（香港繁體中文 zh-HK），還原舊備份時不切回未翻譯語系
   state.locale = "zh-HK";
-  state.selectedModel = localStorage.getItem("rehab_selected_model") || "gemini-2.5-flash";
+  state.selectedModel = normalizeGeminiModel(localStorage.getItem("rehab_selected_model"));
   state.ttsEngine = localStorage.getItem("rehab_tts_engine") || "system";
   state.selectedVoiceName = localStorage.getItem("rehab_selected_voice") || "";
   state.recognitionLang = localStorage.getItem("rehab_recognition_lang") || state.recognitionLang;

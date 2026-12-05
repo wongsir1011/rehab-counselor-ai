@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — Phase 2（設計系統與淺色主題全面重整、單一語系收斂與臨床語域對齊）完成：`index.css` 建立完整語義表面／邊框／字級 tokens 並清除所有破壞淺色主題的深黑 `!important` 覆寫與行內深色背景、以 AST 清除全站 200+ 處過時 `state.locale === "en"`／`"zh-CN"` 分支（輸出減重 14.8 kB）、全站導覽與文案對齊香港復康輔導語域；39 項自動化測試通過
+> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — 熱修：升級 Gemini 現役模型清單至 `gemini-3.5-flash-lite`（預設）／`gemini-3.8-flash`／`gemini-4-neon`，並透過 `normalizeGeminiModel()` 於開機、備份還原與 API 出口自動遷移停用之 `2.5-*`／`1.5-*` 模型（39/39 自動化測試與 Vite 建置通過）
 
 ---
 
@@ -18,7 +18,7 @@ graph TD
     SpeechEngine --> MiniMax[MiniMax Neural TTS API]
     
     UI --> GeminiService[AI Gateway (geminiService.js)]
-    GeminiService --> GeminiAPI[Google Gemini 2.5 / 1.5 API]
+    GeminiService --> GeminiAPI[Google Gemini 3.5 / 3.8 / 4 API]
     
     GeminiService --> ResponseSchema[Structured JSON ResponseSchema]
     ResponseSchema --> State

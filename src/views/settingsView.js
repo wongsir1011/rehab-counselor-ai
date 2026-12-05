@@ -1,6 +1,6 @@
 // RehabCounselor AI - Global Settings, Usage Guardrail, TTS Diagnostics & Local Vault UI
 import { MOCK_CASES } from "../data/mockData.js";
-import { getDailyUsage, setDailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP } from "../services/geminiService.js";
+import { GEMINI_MODELS, getDailyUsage, setDailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP } from "../services/geminiService.js";
 import { RehabCounselorDB } from "../utils/db.js";
 import { escHtml, sanitizeImportedCase, sanitizeUserName, safeWriteStorage, safeRemoveStorage } from "../utils/sanitize.js";
 import { state, updateStaticUIStrings, updateApiBadge } from "../core/state.js";
@@ -87,9 +87,9 @@ export function renderSettings(container) {
         <div class="form-group">
           <label>大語言模型選擇 (Gemini Model)</label>
           <select id="set-model">
-            <option value="gemini-2.5-flash" ${state.selectedModel === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash (推薦：最新高效能且極速回應)</option>
-            <option value="gemini-2.5-flash-lite" ${state.selectedModel === 'gemini-2.5-flash-lite' ? 'selected' : ''}>Gemini 2.5 Flash-Lite (極速：超低延遲與低成本對答)</option>
-            <option value="gemini-2.5-pro" ${state.selectedModel === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini 2.5 Pro (深度：專業臨床同理與督導評估)</option>
+            ${Object.entries(GEMINI_MODELS).map(([id, label]) => `
+              <option value="${escHtml(id)}" ${state.selectedModel === id ? 'selected' : ''}>${escHtml(label)}</option>
+            `).join("")}
           </select>
         </div>
 
