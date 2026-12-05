@@ -152,15 +152,15 @@ export function renderSettings(container) {
                   <i class="fa-solid fa-terminal"></i> 🔍 MiniMax API 執行診斷日誌 (Diagnostic Log)
                 </span>
                 <div style="display:flex; gap:6px;">
-                  <button type="button" id="btn-copy-minimax-log" class="btn" style="padding:3px 8px; font-size:0.7rem; background:rgba(255,255,255,0.06); border:1px solid var(--card-border); color:var(--text-bright); border-radius:4px; cursor:pointer;">
+                  <button type="button" id="btn-copy-minimax-log" class="btn" style="padding:3px 8px; font-size:0.7rem; background:var(--surface-subtle); border:1px solid var(--card-border); color:var(--text-bright); border-radius:4px; cursor:pointer;">
                     📋 複製完整日誌
                   </button>
-                  <button type="button" id="btn-clear-minimax-log" class="btn" style="padding:3px 8px; font-size:0.7rem; background:rgba(255,255,255,0.06); border:1px solid var(--card-border); color:var(--text-muted); border-radius:4px; cursor:pointer;">
+                  <button type="button" id="btn-clear-minimax-log" class="btn" style="padding:3px 8px; font-size:0.7rem; background:var(--surface-subtle); border:1px solid var(--card-border); color:var(--text-muted); border-radius:4px; cursor:pointer;">
                     🧹 清空
                   </button>
                 </div>
               </div>
-              <pre id="minimax-debug-log" style="background:#090d16; border:1px solid rgba(6,182,212,0.25); color:#38bdf8; padding:10px; border-radius:6px; font-size:0.72rem; max-height:180px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; font-family:monospace; line-height:1.4;">${(state.minimaxLogs && state.minimaxLogs.length > 0) ? escHtml(state.minimaxLogs.join("\n")) : "點擊上方「測試發音」按鈕後，此處將實時輸出連線握手、HTTP 狀態碼與 MiniMax 原始返回內容...（日誌只保留在本次會話，不寫入本機儲存）"}</pre>
+              <pre id="minimax-debug-log" style="background:var(--surface-code); border:1px solid rgba(6,182,212,0.28); color:var(--accent-cyan); padding:10px; border-radius:6px; font-size:0.72rem; max-height:180px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; font-family:monospace; line-height:1.4;">${(state.minimaxLogs && state.minimaxLogs.length > 0) ? escHtml(state.minimaxLogs.join("\n")) : "點擊上方「測試發音」按鈕後，此處將實時輸出連線握手、HTTP 狀態碼與 MiniMax 原始返回內容...（日誌只保留在本次會話，不寫入本機儲存）"}</pre>
             </div>
           </div>
         </div>

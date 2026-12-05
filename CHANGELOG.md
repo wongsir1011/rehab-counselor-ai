@@ -4,6 +4,26 @@
 
 ---
 
+## [v20261205_v32_phase2_design_system] - 2026-12-05（香港時間）
+
+### 🎨 Phase 2：設計系統語義 Tokens、淺色主題全面修復、單一語系收斂與臨床語域對齊
+
+解決 `ARCHITECTURE.md` §8 長期記錄的淺色主題不可讀、設定頁輸入框樣式分裂與大量過時多語系分支問題。
+
+*   **語義設計系統 Tokens 與淺色主題全面修復（`index.css` & `src/views/*.js`）**
+    *   於 `:root` 與 `[data-theme="light"]` 建立 15 組語義表面與邊框 tokens（`--surface-panel`、`--surface-elevated`、`--surface-subtle`、`--surface-input`、`--surface-input-focus`、`--surface-code`、`--surface-modal`、`--surface-drawer`、`--surface-projector`、`--surface-card-front`、`--surface-card-back`、`--surface-bubble-ai-speaking`、`--border-subtle/default/strong`）及 6 階字級 scale（`--text-xs` 至 `--text-2xl`）。
+    *   移除破壞淺色主題的深黑 `!important` 覆寫（`.co-projector-panel`、`.co-dialogue-segment-box`、`#radar-recommendation-panel`、`.hud-log-stream`、`.chat-bubble.bubble-ai.is-speaking`），並將 `.popup-content`、`.soap-assistant-drawer`、`.card-front/back`、`.achievement-toast`、`.dialogue-history`、`.notes-textarea`、`.form-group input/select/textarea` 與 `.daily-usage-cap-input` 全面接軌語義 tokens。
+    *   清除 `src/views/*.js` 中所有硬編碼深色（`#090d16`、`#100c12`）與半透明白底（`rgba(255,255,255,0.0x)`）行內樣式，並讓 `speechEngine.js` 的 FFT 語音波形畫布自動跟隨深／淺色主題。
+*   **D22 徹底收斂：移除 200+ 處死語系分支**
+    *   透過 ESTree AST 精準移除全站 `src/core/` 與 `src/views/` 共 200 處 `state.locale === "en"`／`"zh-CN"` 三元式與 `analyticsView.js` 語系條件塊，保留純淨香港繁體中文（`zh-HK`），並將正式建置 JS 體積縮減 **14.8 kB**（449.58 kB → 434.76 kB）。
+*   **臨床語域對齊**
+    *   於 `index.html`、`src/content/meta.json`、`src/views/coLearningView.js`、`src/views/arenaView.js` 將過往科幻／遊戲化文案（如「Arena」、「基因合成艙」、「盲盒」、「生命合成家」、「實戰特工」）調整為貼近香港復康輔導專業的用語（「個案實戰演練」、「自訂臨床個案生成器」、「每日隨機個案練習」、「個案編寫師」、「實務演練達人」等）。
+*   **自動化測試與驗證狀態**
+    *   新增 `tests/phase2_design_system.test.mjs`（5 項回歸守衛）；`npm run check`（語法 + 28 檔案解析 + **39/39 自動化測試**）與 `npm run build`（Vite 288ms）全數通過。
+    *   **誠實註記**：實機瀏覽器深／淺色雙主題全畫面視覺對比走查仍待擁有者確認。
+
+---
+
 ## [v20261205_v31_phase1_m10_m12] - 2026-12-05（香港時間）
 
 ### 🚀 Phase 1（Milestones 10–12 / PRD v4 全面達標）：無障礙鍵盤旅程、高風險披露與督導審計、DB v2 逐題練習與可編輯教材

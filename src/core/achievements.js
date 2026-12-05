@@ -13,9 +13,7 @@ export function renderAchievementsWall() {
   const reconcileNotice = state.achievementsReconciledCount > 0
     ? `<div class="achievement-reconcile-notice">
          <i class="fa-solid fa-circle-info"></i>
-         ${state.locale === "en"
-           ? `The unlock criteria for ${state.achievementsReconciledCount} badge(s) have been corrected to match what each badge claims. Badges whose criteria your record does not meet have been returned to locked, and can be earned again.`
-           : `有 ${state.achievementsReconciledCount} 個徽章的達成條件已更正為與徽章描述一致。你的紀錄尚未符合的，已回到未解鎖狀態，可以重新達成。`}
+         ${`有 ${state.achievementsReconciledCount} 個徽章的達成條件已更正為與徽章描述一致。你的紀錄尚未符合的，已回到未解鎖狀態，可以重新達成。`}
        </div>`
     : "";
 

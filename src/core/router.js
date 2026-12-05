@@ -448,28 +448,28 @@ export function switchView(viewName, opts = {}) {
       registeredViews["dashboard"](mount);
       break;
     case "theory":
-      title.textContent = state.locale === "en" ? "Theory Hub" : state.locale === "zh-CN" ? "理论自学中心 (Theory Hub)" : "理論自學中心 (Theory Hub)";
-      subtitle.textContent = state.locale === "en" ? "Master ACT, MI, and ICF frameworks with local Hong Kong vocational rehabilitation cases." : state.locale === "zh-CN" ? "深入掌握 ACT、MI 及 ICF 核心框架，结合香港职业复康实务范例。" : "深入掌握 ACT、MI 及 ICF 核心框架，結合香港職業復康實務範例。";
+      title.textContent = "理論自學中心 (Theory Hub)";
+      subtitle.textContent = "深入掌握 ACT、MI 及 ICF 核心框架，結合香港職業復康實務範例。";
       registeredViews["theory"](mount);
       break;
     case "arena":
-      title.textContent = state.locale === "en" ? "Local Simulation Case Arena" : state.locale === "zh-CN" ? "本地化模拟个案实战 Arena" : "本地化模擬個案實戰 Arena";
-      subtitle.textContent = state.locale === "en" ? "Select standard cases or synthesize a custom local vocational rehab case using AI." : state.locale === "zh-CN" ? "选择经典个案，或以 AI 生成专属的香港职业复康模拟情境。" : "選擇經典個案，或以 AI 生成專屬的香港職業復康模擬情境。";
+      title.textContent = "本地化模擬個案實戰 Arena";
+      subtitle.textContent = "選擇經典個案，或以 AI 生成專屬的香港職業復康模擬情境。";
       registeredViews["arena"](mount);
       break;
     case "co-learning":
-      title.textContent = state.locale === "en" ? "Co-Learning Studio" : state.locale === "zh-CN" ? "小组协同研讨室 (Co-Learning Studio)" : "小組協同研討室 (Co-Learning Studio)";
-      subtitle.textContent = state.locale === "en" ? "Analyze cases together with colleagues and debate critical dialogue transition choices." : state.locale === "zh-CN" ? "与同工一同剖析个案，就关键对话转折进行讨论与抉择。" : "與同工一同剖析個案，就關鍵對話轉折進行討論與抉擇。";
+      title.textContent = "小組協同研討室 (Co-Learning Studio)";
+      subtitle.textContent = "與同工一同剖析個案，就關鍵對話轉折進行討論與抉擇。";
       registeredViews["co-learning"](mount);
       break;
     case "analytics":
-      title.textContent = state.locale === "en" ? "Learning Analytics & Portfolios" : state.locale === "zh-CN" ? "学习分析与历程 (Analytics)" : "學習分析與歷程 (Analytics)";
-      subtitle.textContent = state.locale === "en" ? "Track your progress, achievements, and completed session portfolios." : state.locale === "zh-CN" ? "追踪你的自学进度，以及在模拟辅导中所展现的能力雷达图。" : "追蹤你的自學進度，以及在模擬輔導中所展現的能力雷達圖。";
+      title.textContent = "學習分析與歷程 (Analytics)";
+      subtitle.textContent = "追蹤你的自學進度，以及在模擬輔導中所展現的能力雷達圖。";
       registeredViews["analytics"](mount);
       break;
     case "settings":
-      title.textContent = state.locale === "en" ? "Global System Settings" : state.locale === "zh-CN" ? "系统与语音设定 (Settings)" : "系統與語音設定 (Settings)";
-      subtitle.textContent = state.locale === "en" ? "Configure Gemini API keys and tune Cantonese Speech parameters for optimal setup." : state.locale === "zh-CN" ? "配置 Gemini API 金钥、微调广东话语音输出，实现最佳体验。" : "配置 Gemini API 金鑰、微調廣東話語音輸出，實現最佳體驗。";
+      title.textContent = "系統與語音設定 (Settings)";
+      subtitle.textContent = "配置 Gemini API 金鑰、微調廣東話語音輸出，實現最佳體驗。";
       registeredViews["settings"](mount);
       break;
   }

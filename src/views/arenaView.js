@@ -14,8 +14,8 @@ export function renderCaseArena(container) {
   container.innerHTML = `
     <!-- Top Selector Tabs -->
     <div class="arena-mode-switcher" style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-bottom:24px;">
-      <button class="btn btn-primary" id="view-cases-catalog-btn" style="justify-content:center; padding:14px;"><i class="fa-solid fa-folder-open"></i> ${state.locale === "en" ? "Browse Case Catalog (Dossier Lobby)" : "瀏覽經典復康個案庫 (Dossier Lobby)"}</button>
-      <button class="btn" id="view-case-generator-btn" style="justify-content:center; padding:14px;"><i class="fa-solid fa-wand-magic-sparkles"></i> ${state.locale === "en" ? "AI Case Synthesizer (Bio-Gen Pod)" : "AI 智能個案產生器 (Bio-Gen Pod)"}</button>
+      <button class="btn btn-primary" id="view-cases-catalog-btn" style="justify-content:center; padding:14px;"><i class="fa-solid fa-folder-open"></i> 瀏覽經典復康個案庫 (Dossier Lobby)</button>
+      <button class="btn" id="view-case-generator-btn" style="justify-content:center; padding:14px;"><i class="fa-solid fa-wand-magic-sparkles"></i> AI 智能個案產生器 (Bio-Gen Pod)</button>
     </div>
 
     <!-- Arena Mount Point -->
@@ -58,11 +58,11 @@ export function renderCaseCatalog(container) {
       <div class="dossier-search-row" style="display:flex; gap:16px; align-items:center; width:100%; flex-wrap:wrap;">
         <div class="dossier-search-inner" style="flex-grow:1; min-width:280px;">
           <i class="fa-solid fa-magnifying-glass"></i>
-          <input type="text" class="dossier-search-input" id="dossier-search-box" placeholder="${state.locale === 'en' ? 'Search case name, job, or condition...' : '搜尋個案姓名、前職或疾病診斷特徵...'}" />
+          <input type="text" class="dossier-search-input" id="dossier-search-box" placeholder="搜尋個案姓名、前職或疾病診斷特徵..." />
         </div>
         
         <button class="cyber-filters-toggle" id="cyber-filters-toggle-btn">
-          <i class="fa-solid fa-sliders"></i> ${state.locale === 'en' ? 'Advanced Filter Console' : '高級基因篩選控制台'} <i class="fa-solid fa-chevron-down" id="filters-chevron-icon" style="transition:transform 0.3s ease;"></i>
+          <i class="fa-solid fa-sliders"></i> 高級基因篩選控制台 <i class="fa-solid fa-chevron-down" id="filters-chevron-icon" style="transition:transform 0.3s ease;"></i>
         </button>
       </div>
 
@@ -71,33 +71,33 @@ export function renderCaseCatalog(container) {
         <div class="cyber-filter-row">
           <!-- 1. Age life stage -->
           <div class="cyber-filter-item">
-            <label><i class="fa-solid fa-calendar-day" style="color:var(--accent-cyan);"></i> ${state.locale === 'en' ? 'Life Stage' : '生命階段'}</label>
+            <label><i class="fa-solid fa-calendar-day" style="color:var(--accent-cyan);"></i> 生命階段</label>
             <select class="cyber-filter-select" id="filter-age-select">
-              <option value="all">${state.locale === 'en' ? 'All Ages' : '全部年齡'}</option>
-              <option value="youth">${state.locale === 'en' ? 'Youth (20-29 years old)' : '青年待業期 (20-29 歲)'}</option>
-              <option value="middle">${state.locale === 'en' ? 'Middle-aged Transition (30-49 years old)' : '中年轉型期 (30-49 歲)'}</option>
-              <option value="elderly">${state.locale === 'en' ? 'Senior (50+ years old)' : '高齡致殘期 (50 歲以上)'}</option>
+              <option value="all">全部年齡</option>
+              <option value="youth">青年待業期 (20-29 歲)</option>
+              <option value="middle">中年轉型期 (30-49 歲)</option>
+              <option value="elderly">高齡致殘期 (50 歲以上)</option>
             </select>
           </div>
 
           <!-- 2. Motivation Level -->
           <div class="cyber-filter-item">
-            <label><i class="fa-solid fa-gauge-simple-high" style="color:var(--accent-purple);"></i> ${state.locale === 'en' ? 'Work Motivation' : '就業與內在動機'}</label>
+            <label><i class="fa-solid fa-gauge-simple-high" style="color:var(--accent-purple);"></i> 就業與內在動機</label>
             <select class="cyber-filter-select" id="filter-motivation-select">
-              <option value="all">${state.locale === 'en' ? 'All Motivations' : '全部動機'}</option>
-              <option value="low">${state.locale === 'en' ? 'Low Motivation (Resistance)' : '極低動機 (抗拒與逃避期)'}</option>
-              <option value="medium">${state.locale === 'en' ? 'Medium Motivation (Ambivalence)' : '中等動機 (糾結與矛盾期)'}</option>
-              <option value="good">${state.locale === 'en' ? 'Good Motivation (Action)' : '良好動機 (準備與行動期)'}</option>
+              <option value="all">全部動機</option>
+              <option value="low">極低動機 (抗拒與逃避期)</option>
+              <option value="medium">中等動機 (糾結與矛盾期)</option>
+              <option value="good">良好動機 (準備與行動期)</option>
             </select>
           </div>
 
           <!-- 3. Case Origin -->
           <div class="cyber-filter-item">
-            <label><i class="fa-solid fa-circle-nodes" style="color:var(--accent-amber);"></i> ${state.locale === 'en' ? 'Case Source' : '檔案來源'}</label>
+            <label><i class="fa-solid fa-circle-nodes" style="color:var(--accent-amber);"></i> 檔案來源</label>
             <select class="cyber-filter-select" id="filter-origin-select">
-              <option value="all">${state.locale === 'en' ? 'All Sources' : '全部來源'}</option>
-              <option value="prebuilt">${state.locale === 'en' ? 'Official Cases' : '官方經典案例'}</option>
-              <option value="custom">${state.locale === 'en' ? 'AI Generated Cases' : 'AI 智能合成案主'}</option>
+              <option value="all">全部來源</option>
+              <option value="prebuilt">官方經典案例</option>
+              <option value="custom">AI 智能合成案主</option>
             </select>
           </div>
         </div>
@@ -284,8 +284,8 @@ export function renderCaseCatalog(container) {
               <i class="fa-solid fa-chart-simple"></i> ICF 全人分析
             </button>
           </div>
-          <button class="btn btn-share-case" data-case="${c.id}" style="width:100%; justify-content:center; font-size:0.75rem; padding:6px 0; margin-top:8px; border:1px dashed rgba(255,255,255,0.06); background:transparent; color:var(--text-muted);">
-            <i class="fa-solid fa-share-nodes"></i> 複製分享基因碼
+          <button class="btn btn-share-case" data-case="${c.id}" style="width:100%; justify-content:center; font-size:0.75rem; padding:6px 0; margin-top:8px; border:1px dashed var(--border-default); background:transparent; color:var(--text-muted);">
+            <i class="fa-solid fa-share-nodes"></i> 複製個案分享碼
           </button>
         </div>
       `;
@@ -886,14 +886,14 @@ export function renderCaseGenerator(container) {
                   <h4 style="font-size:1.15rem; font-weight:900; color:var(--text-bright); margin:0 0 6px 0;" id="decrypted-name">[解碼中]</h4>
                   <p style="font-size:0.78rem; color:var(--accent-cyan); margin:0 0 10px 0; line-height:1.3;" id="decrypted-diag">[解碼中]</p>
                   
-                  <div style="border-top:1px dashed rgba(255,255,255,0.08); padding-top:8px; font-size:0.75rem; line-height:1.4; color:var(--text-main); font-style:italic;" id="decrypted-quote">
+                  <div style="border-top:1px dashed var(--border-subtle); padding-top:8px; font-size:0.75rem; line-height:1.4; color:var(--text-main); font-style:italic;" id="decrypted-quote">
                     [解碼中]
                   </div>
                 </div>
 
                 <div style="display:grid; grid-template-columns: 1.15fr 0.85fr; gap:10px; margin-top:14px;">
                   <button class="btn btn-primary" id="btn-write-to-lobby" style="font-size:0.78rem; padding:8px 0; justify-content:center; display:none;"><i class="fa-solid fa-clipboard-check"></i> 寫入大廳</button>
-                  <button class="btn btn-share-case" id="btn-gen-preview-enter" style="font-size:0.78rem; padding:8px 0; justify-content:center; display:none; background:transparent; border-color:rgba(255,255,255,0.15);"><i class="fa-solid fa-comments"></i> 進入輔導</button>
+                  <button class="btn btn-share-case" id="btn-gen-preview-enter" style="font-size:0.78rem; padding:8px 0; justify-content:center; display:none; background:transparent; border-color:var(--border-default);"><i class="fa-solid fa-comments"></i> 進入輔導</button>
                 </div>
               </div>
             `;
