@@ -1,10 +1,14 @@
 // RehabCounselor AI - Gemini API Client-Side Service (REST Direct Integration)
+import { sanitizeAvatar, sanitizeReport } from "./src/utils/sanitize.js?v=20261205_v29_p0fix";
 
 export const GEMINI_MODELS = {
   "gemini-2.5-flash": "Gemini 2.5 Flash (推薦：最新效能與超高速回應)",
-  "gemini-3.1-flash-lite": "Gemini 3.1 Flash-Lite (極速：超低延遲極致對答)",
-  "gemini-1.5-pro": "Gemini 1.5 Pro (深度：專業臨床同理與督導評估)"
+  "gemini-2.5-flash-lite": "Gemini 2.5 Flash-Lite (極速：超低延遲與低成本對答)",
+  "gemini-2.5-pro": "Gemini 2.5 Pro (深度：專業臨床同理與督導評估)"
 };
+
+const FETCH_TIMEOUT_MS = 30000;
+const MAX_HISTORY_MESSAGES = 40;
 
 
 /* ==========================================================================
@@ -84,7 +88,7 @@ function dailyCapError(cap) {
 /**
  * 核心方法：發送請求至 Gemini API REST 端點
  */
-async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history = [], responseJson = false, responseSchema = null) {
+async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history = [], responseJson = false, responseSchema = null, externalSignal = null) {
   // Usage Guardrail：先檢查再遞增，最後才發請求。
   // 離線示範模式根本不會走到這裡（呼叫端在無金鑰時另有分支），因此不受影響。
   const cap = getDailyCap();
@@ -92,14 +96,19 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
   if (count >= cap) throw dailyCapError(cap);
   recordCall();
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  // P0 安全修復：改以官方 x-goog-api-key Header 傳送金鑰，
+  // 避免 API Key 暴露於 URL Query String、代理伺服器日誌或瀏覽器網路紀錄。
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   
-  // 建立對話格式
+  // 建立對話格式（限制最近 MAX_HISTORY_MESSAGES 則以防超長面談爆 Token）
   const contents = [];
   
   // 注入對話歷史
   if (history && history.length > 0) {
-    history.forEach(msg => {
+    const trimmedHistory = history.length > MAX_HISTORY_MESSAGES
+      ? history.slice(-MAX_HISTORY_MESSAGES)
+      : history;
+    trimmedHistory.forEach(msg => {
       contents.push({
         role: msg.role === "user" ? "user" : "model",
         parts: [{ text: msg.text }]
@@ -131,14 +140,37 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
   let delay = 1000; // 初始延遲 1 秒
 
   while (true) {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, FETCH_TIMEOUT_MS);
+
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        clearTimeout(timeoutId);
+        const abortErr = new Error("請求已取消");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+
     try {
       const response = await fetch(url, {
         method: "POST",
         headers: {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
         },
-        body: JSON.stringify(requestBody)
+        body: JSON.stringify(requestBody),
+        signal: controller.signal
       });
+
+      clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
 
       if (!response.ok) {
         let errorData;
@@ -168,6 +200,26 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
       return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
 
     } catch (err) {
+      clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+
+      if (timedOut) {
+        if (retries > 0) {
+          console.warn(`[Gemini API] 請求逾時 (${FETCH_TIMEOUT_MS}ms)，剩餘重試次數: ${retries}...`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          retries--;
+          delay *= 2;
+          continue;
+        }
+        const timeoutErr = new Error(`Gemini API 連線逾時（超過 ${FETCH_TIMEOUT_MS / 1000} 秒未回應），請檢查網絡後重試。`);
+        timeoutErr.code = "REQUEST_TIMEOUT";
+        throw timeoutErr;
+      }
+
+      if (err && err.name === "AbortError") {
+        throw err;
+      }
+
       // 捕捉網絡故障（例如 DNS 解析失敗、斷網或被 CORS 阻擋導致的 TypeError）
       const isNetworkError = err instanceof TypeError || err.message?.toLowerCase().includes("network") || err.message?.toLowerCase().includes("failed to fetch");
       if (isNetworkError && retries > 0) {
@@ -262,13 +314,13 @@ export function getScriptedFlow(caseDetails) {
 /**
  * 1. AI 案主角色扮演對話生成
  */
-export async function generateClientReply(apiKey, model, caseDetails, history, userMessage) {
+export async function generateClientReply(apiKey, model, caseDetails, history, userMessage, signal = null) {
   if (!apiKey) {
     // 離線示範模式：只播放個案自帶的預設劇本，播完即誠實告知。
     // PRD v3「No Fabricated Clinical Content」不容許在劇本之外憑空生成假對白，
     // 因此此處絕不提供通用兜底回應（M6 前的舊行為）。
     const script = getScriptedFlow(caseDetails);
-    const step = history.length / 2;
+    const step = Array.isArray(history) ? history.filter(h => h && h.role === "user").length : 0;
 
     if (script.length === 0) {
       const err = new Error(`此個案沒有預設示範劇本，需要 Gemini API 金鑰才能對話。請於「系統設定」輸入金鑰後再試。`);
@@ -354,7 +406,7 @@ export async function generateClientReply(apiKey, model, caseDetails, history, u
 請輸出 JSON 物件：先以案主身份，根據當下的心理防衛程度與對話脈絡，於 "reply" 給出最真實的廣東話回應；再以臨床督導身份，針對輔導員這句發言與你剛寫下的案主回應，於 "coachHint" 給出簡短督導分析與下一步建議。`;
 
   try {
-    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, history, false, responseSchema);
+    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, history, false, responseSchema, signal);
     const parsed = parseFlexibleJson(rawText);
 
     // 嚴格驗證：任一欄位缺失或空白即大聲失敗，絕不以罐頭文字填補（PRD: no fake data）。
@@ -423,14 +475,46 @@ export async function generateCustomCase(apiKey, model, options) {
 
 請立刻生成該個案的完整 JSON 結構。`;
 
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      id: { type: "STRING" },
+      name: { type: "STRING" },
+      avatar: { type: "STRING" },
+      age: { type: "INTEGER" },
+      gender: { type: "STRING" },
+      health_condition: { type: "STRING" },
+      previous_job: { type: "STRING" },
+      family: { type: "STRING" },
+      welfare: { type: "STRING" },
+      emotional_state: { type: "STRING" },
+      icf_factors: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            text: { type: "STRING" },
+            type: { type: "STRING" }
+          },
+          required: ["text", "type"]
+        }
+      },
+      initial_dialogue: { type: "STRING" }
+    },
+    required: ["name", "age", "gender", "health_condition", "previous_job", "family", "welfare", "emotional_state", "icf_factors", "initial_dialogue"]
+  };
+
   try {
-    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true);
+    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true, responseSchema);
     const parsed = parseFlexibleJson(rawText);
-    if (!parsed.avatar || typeof parsed.avatar !== "string" || parsed.avatar.startsWith("http") || parsed.avatar.includes(".com") || parsed.avatar.includes(".png") || parsed.avatar.length > 8) {
-      const isFemale = parsed.gender === "女" || parsed.gender === "Female";
-      const isSenior = parsed.age && parsed.age >= 50;
-      parsed.avatar = isFemale ? (isSenior ? "👵" : "👩") : (isSenior ? "👴" : "👨");
+    if (!parsed || typeof parsed !== "object" || !parsed.name || !parsed.health_condition || !parsed.initial_dialogue) {
+      throw new Error("AI 生成的個案資料缺少必要欄位（姓名、身體狀況或開場對白）。");
     }
+    if (!parsed.id || typeof parsed.id !== "string") {
+      parsed.id = `generated_case_${Date.now()}`;
+    }
+    parsed.avatar = sanitizeAvatar(parsed.avatar, parsed.gender, parsed.age);
+    if (!Array.isArray(parsed.icf_factors)) parsed.icf_factors = [];
     return parsed;
   } catch (error) {
     console.error("Failed to generate custom case:", error);
@@ -486,9 +570,33 @@ ${historyText}
 
 請對此進行評估，生成詳細評分與評估總結。`;
 
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      scores: {
+        type: "OBJECT",
+        properties: {
+          empathy: { type: "INTEGER" },
+          changeTalk: { type: "INTEGER" },
+          actFlexibility: { type: "INTEGER" },
+          icfAccuracy: { type: "INTEGER" },
+          actionPlanning: { type: "INTEGER" }
+        },
+        required: ["empathy", "changeTalk", "actFlexibility", "icfAccuracy", "actionPlanning"]
+      },
+      summary: { type: "STRING" }
+    },
+    required: ["scores", "summary"]
+  };
+
   try {
-    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true);
-    return parseFlexibleJson(rawText);
+    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true, responseSchema);
+    const parsed = parseFlexibleJson(rawText);
+    const sanitized = sanitizeReport(parsed);
+    if (!sanitized || !sanitized.summary.trim()) {
+      throw new Error("AI 評估報告結構不完整（缺少有效五維評分或督導總結）。");
+    }
+    return sanitized;
   } catch (error) {
     console.error("Failed to generate report:", error);
     throw error;
@@ -539,9 +647,33 @@ export async function generateCustomQuiz(apiKey, model, dialogueSegment) {
   const prompt = `請根據以下諮商對話片段，為小組研討會生成兩道高品質的多選研討題：
 「${dialogueSegment}」`;
 
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      questions: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            question: { type: "STRING" },
+            options: { type: "ARRAY", items: { type: "STRING" } },
+            correct: { type: "INTEGER" },
+            explanation: { type: "STRING" }
+          },
+          required: ["question", "options", "correct", "explanation"]
+        }
+      }
+    },
+    required: ["questions"]
+  };
+
   try {
-    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true);
-    return parseFlexibleJson(rawText);
+    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true, responseSchema);
+    const parsed = parseFlexibleJson(rawText);
+    if (!parsed || !Array.isArray(parsed.questions) || parsed.questions.length === 0) {
+      throw new Error("AI 生成的研討題目格式不完整（缺少 questions 陣列）。");
+    }
+    return parsed;
   } catch (error) {
     console.error("Failed to generate custom quiz:", error);
     throw error;
@@ -573,9 +705,28 @@ export async function generateSoapSuggestions(apiKey, model, dialogueHistory) {
   const prompt = `請根據以下諮商對話紀錄，為我實時起草一份專業的臨床 SOAP 面談日誌：
 「${historyText}」`;
 
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      S: { type: "STRING" },
+      O: { type: "STRING" },
+      A: { type: "STRING" },
+      P: { type: "STRING" }
+    },
+    required: ["S", "O", "A", "P"]
+  };
+
   try {
-    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true);
-    return parseFlexibleJson(rawText);
+    const rawText = await callGeminiAPI(apiKey, model, systemInstruction, prompt, [], true, responseSchema);
+    const parsed = parseFlexibleJson(rawText);
+    const S = typeof parsed?.S === "string" ? parsed.S.trim() : "";
+    const O = typeof parsed?.O === "string" ? parsed.O.trim() : "";
+    const A = typeof parsed?.A === "string" ? parsed.A.trim() : "";
+    const P = typeof parsed?.P === "string" ? parsed.P.trim() : "";
+    if (!S || !O || !A || !P) {
+      throw new Error("AI 起草的 SOAP 建議不完整（缺少 S/O/A/P 必要欄位）。");
+    }
+    return { S, O, A, P };
   } catch (error) {
     console.error("Failed to generate SOAP suggestions:", error);
     throw error;

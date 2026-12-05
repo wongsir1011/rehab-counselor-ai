@@ -4,6 +4,32 @@
 
 ---
 
+## [v20261205_v29_p0fix] - 2026-12-05（香港時間）
+
+### 🛡️ P0 資安止血、資料一致性修復、清理殭屍 `src/` 與自動化測試基線
+
+本輪回應系統全面體檢所發現的 P0 資安／資料缺陷，同步清理歷史遺留的 18 個未載入 `src/` 舊模組，並建立零依賴 Node 自動化測試套件。
+
+*   **資安與秘密保護（ADR-0010 / D8 補完）**
+    *   新增共用清洗模組 `src/utils/sanitize.js`（`escHtml`、`sanitizeAvatar`、`sanitizeUserName`、`sanitizeReport`、`sanitizeImportedCase`、`sanitizeSessionRecord`、`formatSessionNotesForDisplay`、`safeReadStorageJSON/Write/Remove`），由基因碼匯入、備份還原與渲染層共用（SSOT）。
+    *   修補 5 處 M9 遺漏之 XSS 注入面：儀表板盲盒 `avatar`（`textContent` + 匯入清洗）、設定頁輸入框 `value` 屬性與 MiniMax 日誌 `<pre>`、分析頁歷史卡欄位、個案合成失敗卡片 `errMsg`（含模型原始回應），以及督導干預日誌。
+    *   修補 D8 隱私外洩回歸：`fetchMiniMaxTTSAudio()` 診斷日誌 URL 遮蔽為 `GroupId=[REDACTED]`，不再印出明文 Group ID。
+    *   Gemini API 改由 `x-goog-api-key` HTTP Header 傳送金鑰（移除 `?key=` URL Query String）。
+    *   移除 3 處 3D 閃卡行內 `onclick` 改為 `document` 事件委派，新增 `vercel.json` 強制嚴格 `Content-Security-Policy`（`script-src 'self'`、`connect-src` 白名單僅限官方 Gemini／MiniMax 端點）、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。
+*   **AI／語音可靠性與資料完整性**
+    *   重構 MiniMax TTS 呼叫：嚴格遵守使用者選擇的區域節點（不再跨區傳送 Bearer Key），由最多 135 次巢狀重試收斂至快取優先＋上限 6 次＋每輪 12 秒逾時。
+    *   為 `callGeminiAPI()` 補上 30 秒 `AbortController` 逾時與歷史訊息上限（40 則），並為其餘 4 支 Gemini 端點補齊 `responseSchema` 與結構驗證；更新現役模型清單（`gemini-2.5-flash`、`gemini-2.5-flash-lite`、`gemini-2.5-pro`，開機自動遷移舊模型）；修正離線劇本步數計算。
+    *   修正 `caseDiagnostic` 永遠空白／匯出「未知診斷」缺陷（改讀 `health_condition || diagnostic`）；修正 SOAP 與 ICF 筆記互相遮蔽缺陷（三處畫面均同時呈現兩者）；修正保險箱寫入重試成功漏發徽章；修正模組頂層未捕獲 `JSON.parse`；修正危險區重設誤刪 MiniMax 金鑰。
+    *   備份還原 `importFullBackupJSON()` 改為單一 IndexedDB 交易原子性「清空＋寫入」並先經白名單清洗。
+    *   面談送出加入 `isSubmitting` 互斥鎖、`e.isComposing` 中文輸入法保護與切換視圖自動中止／清除合成計時器。
+*   **倉庫清理與 CI 自動化測試**
+    *   移除 18 個未被入口載入的殭屍 `src/` 舊檔（僅保留實際運行的 `src/utils/db.js` 與新增的 `src/utils/sanitize.js`）。
+    *   新增 `tests/security_and_core.test.mjs`（14 項自動化回歸測試，使用 Node 原生 `node --test`，零外部套件），並加入 `.github/workflows/project-checks.yml`。
+*   **快取戳記更新**：`v20261205_v29_p0fix`（`index.html`、`app.js`、`geminiService.js`、`src/utils/db.js`、`src/utils/sanitize.js`）。
+*   **驗證狀態**：`check_syntax.py`、`scripts/check_project.py`、`node --test tests/*.test.mjs`（14/14）全部通過；實機瀏覽器與真實 Gemini／MiniMax 金鑰端對端驗收仍待擁有者執行。
+
+---
+
 ## [project-standardization] - 2026-10-01（香港時間）
 
 補齊 README、PROJECT 及實機驗收表；核對 main、GitHub Production 部署紀錄及正式域名六個執行資源的內容。新增 GitHub Actions、Node 真正 parser 與正式入口靜態依賴檢查；修正 CLAUDE.md 的私人 repo／環境憑證過時描述，保留 Desktop 工作流程並補上已授權 connector PR 路徑。

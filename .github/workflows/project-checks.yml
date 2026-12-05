@@ -26,3 +26,5 @@ jobs:
         run: python3 check_syntax.py
       - name: Node parser and live assets
         run: python3 scripts/check_project.py
+      - name: Security & core unit tests
+        run: node --test tests/*.test.mjs

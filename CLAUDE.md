@@ -17,7 +17,7 @@ An offline-capable, local-first Single Page Application for clinical rehabilitat
 
 Format is `vYYYYMMDD_vNN_shortname` (e.g. `v20260827_v18_adr0005`). Forgetting this has bitten this project before — the stamp sat unchanged across a whole refactor.
 
-**2. Most of `src/` is dead code.** Only `src/utils/db.js` is imported (by `app.js`, for the IndexedDB vault). The other 18 files (`src/main.js`, `src/views/*`, `src/core/*`, `src/components/*`, …) are an abandoned modularization attempt — nothing imports them, though Vercel still serves them. Do not assume a file under `src/` is live; grep for its import first. Their fate is an open backlog decision.
+**2. `src/` now holds only live shared utilities.** The 18 abandoned modularization files (`src/main.js`, `src/views/*`, `src/core/*`, `src/components/*`, …) were removed on 2026-12-05. Only `src/utils/db.js` (IndexedDB vault) and `src/utils/sanitize.js` (shared escaping, allow-list sanitization, safe storage helpers) live under `src/`, and both are actively imported.
 
 **3. The SSOT living docs must be updated with the code.** Authority is split four ways per [ADR-0006](adr/0006-four-pillar-ssot-documentation.md): this file governs agent behaviour, `PRD.md` governs product intent, the code — **described by** `ARCHITECTURE.md` — governs actual behaviour, and `CHANGELOG.md` governs history. A code change without the matching doc update is an incomplete change.
 
@@ -37,7 +37,10 @@ It still deliberately **omits motivational quotes** — interface garnish is not
 | `app.js` | Main SPA controller — state, router, all view rendering, audio (~365KB, single file) |
 | `geminiService.js` | AI gateway; prompt engineering, `responseSchema` parsing |
 | `mockData.js` | Clinical ontologies (ACT/MI/ICF), 7 preset cases, `zh-HK` translations |
-| `src/utils/db.js` | `RehabCounselorDB` — IndexedDB vault, migration, JSON backup/restore |
+| `src/utils/db.js` | `RehabCounselorDB` — IndexedDB vault, migration, atomic JSON backup/restore |
+| `src/utils/sanitize.js` | Shared XSS escaping, case/session/report allow-list sanitizers, safe localStorage helpers |
+| `vercel.json` | Strict HTTP security headers (CSP `script-src 'self'`, `connect-src` allow-list, frame/referrer guards) |
+| `tests/security_and_core.test.mjs` | Zero-dependency Node unit & security regression tests (`node --test tests/*.test.mjs`) |
 | `check_syntax.py` | Project's own syntax gate — run it before declaring anything done |
 
 ## Persistence (ADR-0005)

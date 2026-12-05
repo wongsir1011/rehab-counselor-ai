@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-09-03 09:53 HKT (UTC+8) — §8 量測值重數並補上量測方法；see §7 for drift found and closed
+> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — P0 資安／資料止血、清理 18 個殭屍 `src/` 舊檔、新增 `src/utils/sanitize.js`、`vercel.json` CSP 與 Node 自動化測試套件
 
 ---
 
@@ -35,6 +35,9 @@ graph TD
 | `app.js` | Main SPA controller, view routing, lifecycle management, event bus, and reactive DOM rendering. |
 | `geminiService.js` | AI Gateway communicating with Google Gemini API; handles structured output parsing (`responseSchema`) and prompt engineering. |
 | `mockData.js` | Static clinical ontology dictionaries (ACT hexaflex, MI OARS, ICF factors), preset case dossiers, and localization dictionaries (`zh-HK`). |
+| `src/utils/db.js` | `RehabCounselorDB` — IndexedDB local vault, bounded waits, boot migration, and atomic JSON backup/restore. |
+| `src/utils/sanitize.js` | Shared HTML escaping (`escHtml`), allow-list sanitizers (`sanitizeImportedCase`, `sanitizeSessionRecord`, `sanitizeReport`, `sanitizeAvatar`), dual-note display formatter, and fault-tolerant `localStorage` helpers. |
+| `vercel.json` | HTTP security headers enforcing strict CSP (`script-src 'self'`, `connect-src` restricted to Gemini & MiniMax endpoints), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. |
 
 ---
 
@@ -84,7 +87,7 @@ graph TD
 
 ## 5. Security & Access Model
 - **Confidentiality**: Zero patient data or simulation records leave the user's browser.
-- **Key Management**: API keys (`rehab_gemini_api_key`, `rehab_minimax_api_key`) are stored strictly in client-side secure local storage (`localStorage`). Keys are only included in direct HTTPS requests to official AI gateway endpoints (`generativelanguage.googleapis.com`, `api.minimax.chat`) and are never sent to third parties or logged. **API keys are deliberately excluded from vault backup exports** (see `EXPORTABLE_SETTINGS` in `src/utils/db.js`) so a backup file can be forwarded to a supervisor without leaking credentials.
+- **Key Management**: API keys (`rehab_gemini_api_key`, `rehab_minimax_api_key`) are stored strictly in client-side `localStorage`. Gemini keys are transmitted exclusively in the `x-goog-api-key` HTTP header (never in URL query strings); MiniMax requests strictly respect the user's selected regional endpoint (`minimax-cn` vs `minimax-global`) with redacted Group IDs in in-memory diagnostic logs and a 6-attempt cap with 12s timeouts. **API keys are deliberately excluded from vault backup exports** (see `EXPORTABLE_SETTINGS` in `src/utils/db.js`). `vercel.json` enforces strict CSP (`script-src 'self'`, restricted `connect-src`) as browser-level defense-in-depth alongside render-time escaping and import/restore allow-list sanitization in `src/utils/sanitize.js`.
 
 ---
 

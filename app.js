@@ -1,8 +1,9 @@
 // RehabCounselor AI - 主應用控制器 (Vanilla SPA Engine)
 
 import { MOCK_THEORY_DATA, MOCK_CASES, MOCK_CO_LEARNING_CASES, MOCK_MOTIVATIONAL_QUOTES, MOCK_ACHIEVEMENTS, TRANSLATIONS } from "./mockData.js?v=20260829_v24_m7";
-import { generateClientReply, generateCustomCase, generateSessionReport, generateCustomQuiz, generateSoapSuggestions, getScriptedFlow, getDailyUsage, setDailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP } from "./geminiService.js?v=20260831_v27_m9";
-import { RehabCounselorDB, classifyVaultError } from "./src/utils/db.js?v=20260831_v26_m8fix";
+import { generateClientReply, generateCustomCase, generateSessionReport, generateCustomQuiz, generateSoapSuggestions, getScriptedFlow, getDailyUsage, setDailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP } from "./geminiService.js?v=20261205_v29_p0fix";
+import { RehabCounselorDB, classifyVaultError } from "./src/utils/db.js?v=20261205_v29_p0fix";
+import { escHtml, sanitizeImportedCase, sanitizeUserName, formatSessionNotesForDisplay, safeReadStorageJSON, safeWriteStorage, safeRemoveStorage } from "./src/utils/sanitize.js?v=20261205_v29_p0fix";
 
 // Global App State
 const state = {
@@ -10,7 +11,7 @@ const state = {
   theme: "dark",
   apiKey: localStorage.getItem("rehab_gemini_api_key") || "",
   selectedModel: localStorage.getItem("rehab_selected_model") || "gemini-2.5-flash",
-  userName: localStorage.getItem("rehab_user_name") || "",
+  userName: sanitizeUserName(localStorage.getItem("rehab_user_name") || ""),
   // ADR-0005：自定義個案改由 IndexedDB 保險箱提供，於 hydrateVault() 於開機時非同步注入。
   // 此處僅同步載入內建個案，讓 module 頂層初始化維持同步。
   cases: [...MOCK_CASES],
@@ -40,10 +41,17 @@ const state = {
   minimaxMaleTimbre: localStorage.getItem("rehab_minimax_male_timbre") || "cantonese_male",
   minimaxFemaleTimbre: localStorage.getItem("rehab_minimax_female_timbre") || "cantonese_female",
   activeAudioElement: null,
-  quoteIntervalId: null,   // 追蹤激勵金句定時器
-  mysteryTimeoutId: null,   // 追蹤盲盒轉場定時器
+  quoteIntervalId: null,     // 追蹤激勵金句定時器
+  mysteryTimeoutId: null,    // 追蹤盲盒轉場定時器
+  generatorIntervalId: null, // 追蹤個案合成進度定時器（切換視圖時清除）
+  isSubmitting: false,       // 防止面談連點並發送出競態
+  activeTurnAbortController: null,
+  minimaxWorkingConfig: null, // 快取已驗證有效的 MiniMax 端點組合
   // Phase 4: Local Storage and STT State
-  unlockedAchievements: JSON.parse(localStorage.getItem("rehab_unlocked_achievements")) || [],
+  unlockedAchievements: (() => {
+    const parsed = safeReadStorageJSON("rehab_unlocked_achievements", []);
+    return Array.isArray(parsed) ? parsed.filter(a => typeof a === "string") : [];
+  })(),
   // Milestone 7 §3.7：對帳收回的徽章數；>0 時徽章牆顯示一次說明。非持久狀態。
   achievementsReconciledCount: 0,
   // Milestone 7 / D7：completedCasesCount 與 completedCaseIds 已移除。
@@ -83,94 +91,10 @@ const state = {
  * .act.info 立刻拋錯、整頁空白（ARCHITECTURE §7 D33）。
  *
  * ⚠️ 這是**補齊，不是重置**：既有的 true 一律保留，只補上缺失的鍵。
+ *
+ * 註：escHtml() 與 sanitizeImportedCase() 已抽離至 src/utils/sanitize.js，
+ * 由基因碼匯入、保險箱備份還原與渲染層共用同一套安全防線（SSOT / ADR-0010）。
  */
-/**
- * Milestone 9 / PRD「Security & Secrets」：
- * 「Model output is rendered as text, never as markup, so **imported case
- *   content cannot reach the browser through it**」
- *
- * 純字串 escape，供**所有不受信任資料**的模板插入使用：AI 產出（督導提示、
- * 評估總結、生成的測驗）與個案內容（AI 合成或由他人基因碼匯入）。
- *
- * ⚠️ 必須連引號一起 escape。app.js 有一處把個案資料放進**屬性值**
- * （`data-text="${f.text}"`），只擋 `<` 無法防止屬性逃脫。
- * Milestone 8 的 escapeHtmlText() 是 DOM-based 且不處理引號，
- * 保留給錯誤訊息（元素內容位置）使用，不可用於此處。
- *
- * 刻意**不**區分「受信任」與否：內建個案與匯入個案走同一條渲染路徑
- * （都在 state.cases），試圖分辨只會製造遺漏。對內建資料 escape 無副作用。
- */
-/**
- * Milestone 9：把匯入的個案「基因碼」重建為只含已知欄位的乾淨物件。
- *
- * 白名單涵蓋 mockData.js 個案物件的全部欄位，外加合成個案會用到的
- * previous_job_zh 與 diagnostic。未列入者一律丟棄 —— 包含 __proto__ 這類
- * 原型污染載體，以及任何未來新增渲染點才會被讀到的欄位。
- *
- * 型別不符即丟棄該欄位而非整筆拒絕：一個字串欄位變成物件通常是編碼錯誤，
- * 不該讓同工失去整個個案；但缺少必要欄位（呼叫端已先檢查）仍然拒絕。
- */
-function sanitizeImportedCase(raw) {
-  const STRING_FIELDS = [
-    "id", "name", "gender", "avatar", "health_condition", "diagnostic",
-    "previous_job", "previous_job_zh", "emotional_state", "family",
-    "welfare", "category", "initial_dialogue"
-  ];
-  const out = Object.create(null);
-
-  for (const f of STRING_FIELDS) {
-    if (typeof raw[f] === "string") out[f] = raw[f];
-  }
-  if (typeof raw.age === "number" && Number.isFinite(raw.age)) out.age = raw.age;
-  else if (typeof raw.age === "string" && raw.age.trim()) out.age = raw.age;
-
-  // icf_factors：陣列，每項只保留 text 與 type 兩個字串欄位。
-  if (Array.isArray(raw.icf_factors)) {
-    out.icf_factors = raw.icf_factors
-      .filter(x => x && typeof x === "object")
-      .map(x => ({
-        text: typeof x.text === "string" ? x.text : "",
-        type: typeof x.type === "string" ? x.type : ""
-      }))
-      .filter(x => x.text);
-  }
-
-  // roleplay_flow：離線示範劇本。每一項的真實形狀是
-  // { user, ai_reply, coach_hint } —— 三個都是字串，不是 { text }。
-  //
-  // ⚠️ 這裡曾經寫成「字串或帶 text 的物件」，結果把每一項都判成無效並整段丟棄：
-  //    同工匯入一個附劇本的個案後，離線模式會說「此個案未附示範劇本」，
-  //    而劇本其實是被匯入流程吃掉的。修正時實測過阿強的 3 回合劇本。
-  //
-  // 有效性：ai_reply 是離線播放的內容、coach_hint 是同一回合的督導分析，
-  // 兩者缺一該回合就播不完整（PRD 要求督導提示「visible by default on arrival」，
-  // 一個沒有提示的回合會讓面板空白而不說明原因），故兩者皆須為非空字串。
-  // user 欄位目前程式碼未讀取，但它是教材內容的一部分，原樣保留而不悄悄丟棄。
-  if (Array.isArray(raw.roleplay_flow)) {
-    out.roleplay_flow = raw.roleplay_flow
-      .filter(x => x && typeof x === "object"
-                && typeof x.ai_reply === "string" && x.ai_reply.trim()
-                && typeof x.coach_hint === "string" && x.coach_hint.trim())
-      .map(x => ({
-        user: typeof x.user === "string" ? x.user : "",
-        ai_reply: x.ai_reply,
-        coach_hint: x.coach_hint
-      }));
-  }
-
-  // 轉回一般物件，避免 null 原型在既有程式碼中造成意外。
-  return Object.assign({}, out);
-}
-
-function escHtml(v) {
-  return String(v == null ? "" : v)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function normalizeTheoryProgress(raw) {
   // ⚠️ 模組與步驟清單刻意放在函式**內部**：state 物件的初始化會呼叫本函式，
   //    而 state 在檔案中的位置早於此處。函式宣告會 hoist，`const` 不會 ——
@@ -774,8 +698,9 @@ function refreshStateFromLocalStorage() {
     }
   };
 
-  state.userName = localStorage.getItem("rehab_user_name") || "";
-  state.unlockedAchievements = readJSON("rehab_unlocked_achievements", []);
+  state.userName = sanitizeUserName(localStorage.getItem("rehab_user_name") || "");
+  const restoredAch = readJSON("rehab_unlocked_achievements", []);
+  state.unlockedAchievements = Array.isArray(restoredAch) ? restoredAch.filter(a => typeof a === "string") : [];
   // 還原備份後可能寫回殘缺形狀（舊備份含 theoryProgress: {}），故同樣正規化。
   state.theoryProgress = normalizeTheoryProgress(readJSON("rehab_theory_progress", null));
 
@@ -945,11 +870,21 @@ function escapeHtmlText(text) {
 }
 
 async function initApp() {
-  // 自動將廢棄/已移除的模型 (gemini-2.0-flash, gemini-1.5-flash) 升級至預設的 gemini-2.5-flash
-  if (state.selectedModel === "gemini-2.0-flash" || state.selectedModel === "gemini-1.5-flash") {
-    state.selectedModel = "gemini-2.5-flash";
-    localStorage.setItem("rehab_selected_model", "gemini-2.5-flash");
+  // 自動將廢棄/無效的模型升級至現役對應型號
+  const retiredModels = new Set(["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro", "gemini-3.1-flash-lite"]);
+  if (retiredModels.has(state.selectedModel)) {
+    const replacement = state.selectedModel === "gemini-1.5-pro"
+      ? "gemini-2.5-pro"
+      : (state.selectedModel === "gemini-3.1-flash-lite" ? "gemini-2.5-flash-lite" : "gemini-2.5-flash");
+    state.selectedModel = replacement;
+    safeWriteStorage("rehab_selected_model", replacement);
   }
+
+  // 統一事件委派處理 3D 閃卡翻轉（移除行內 onclick，配合嚴格 CSP script-src 'self'）
+  document.addEventListener("click", (e) => {
+    const card = e.target && e.target.closest ? e.target.closest(".card-3d-wrapper") : null;
+    if (card) card.classList.toggle("flipped");
+  });
 
   // Phase 9: Chrome Cantonese STT 語言代碼自動遷移
   // 將舊版預設的 zh-HK（容易被 Google 賬號覆寫為普通話）自動升級至 yue-Hant-HK（粵語專用代碼）
@@ -959,7 +894,7 @@ async function initApp() {
     const isChrome = ua.includes("chrome") && !ua.includes("edg");
     if (isChrome && state.recognitionLang === "zh-HK") {
       state.recognitionLang = "yue-Hant-HK";
-      localStorage.setItem("rehab_recognition_lang", "yue-Hant-HK");
+      safeWriteStorage("rehab_recognition_lang", "yue-Hant-HK");
       console.info("[RehabCounselor] Chrome STT 語言自動遷移: zh-HK → yue-Hant-HK (粵語專用聲學模型)");
     }
   }
@@ -1220,13 +1155,32 @@ function switchView(viewName, opts = {}) {
   
   if (!mount || !title || !subtitle) return false;
   
-  // Stop ongoing voice playback if switching views
+  // Stop ongoing voice recording, TTS playback, and pending async tasks if switching views
   stopRecording();
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
+  if (state.activeAudioElement) {
+    try {
+      state.activeAudioElement.pause();
+      state.activeAudioElement.currentTime = 0;
+    } catch (e) {}
+    state.activeAudioElement = null;
+  }
+  if (state.activeTurnAbortController) {
+    try { state.activeTurnAbortController.abort(); } catch (e) {}
+    state.activeTurnAbortController = null;
+  }
+  state.isSubmitting = false;
 
-  // 核心安全修復：切換視圖時清除盲盒背景轉場，防止視圖被背景異步任務劫持
+  // 核心安全修復：切換視圖時清除盲盒轉場與個案合成計時器，防止背景異步任務洩漏或劫持視圖
   if (state.mysteryTimeoutId) {
     clearTimeout(state.mysteryTimeoutId);
     state.mysteryTimeoutId = null;
+  }
+  if (state.generatorIntervalId) {
+    clearInterval(state.generatorIntervalId);
+    state.generatorIntervalId = null;
   }
 
   // Play audio synth click
@@ -1604,7 +1558,7 @@ function renderDashboard(container) {
       const randomMod = modifiers[Math.floor(Math.random() * modifiers.length)];
       
       setTimeout(() => {
-        mysteryVisual.innerHTML = randomCase.avatar;
+        mysteryVisual.textContent = randomCase.avatar || "👤";
         mysteryTitle.innerHTML = `${escHtml(randomCase.name)} <span class="tag tag-rose" style="font-size:0.65rem; padding:1px 5px; margin-left:4px; font-weight:700;">${randomMod.name}</span>`;
         mysterySubtitle.innerHTML = `<span style="color:var(--accent-cyan); font-weight:700; font-size:0.72rem; animation: pulse-glow 1s infinite alternate;">正在合成情境，1.2秒後開啟輔導...</span>`;
         
@@ -1891,7 +1845,7 @@ function renderACTTab(container) {
             else if (node.id === "committed_action") quest = "「我們能承諾下週跨出一小步，去登記報讀適合的培訓班嗎？」";
 
             return `
-              <div class="card-3d-wrapper" onclick="this.classList.toggle('flipped')">
+              <div class="card-3d-wrapper">
                 <div class="card-3d">
                   <!-- Front Side -->
                   <div class="card-front">
@@ -2266,7 +2220,7 @@ function renderMITab(container) {
         
         <div class="flashcard-deck">
           ${oarsCards.map((card, idx) => `
-            <div class="card-3d-wrapper" onclick="this.classList.toggle('flipped')">
+            <div class="card-3d-wrapper">
               <div class="card-3d">
                 <!-- Front Side -->
                 <div class="card-front" style="border-left:4px solid var(--accent-amber);">
@@ -2620,7 +2574,7 @@ function renderICFTab(container) {
         
         <div class="flashcard-deck">
           ${icfCards.map((card, idx) => `
-            <div class="card-3d-wrapper" onclick="this.classList.toggle('flipped')">
+            <div class="card-3d-wrapper">
               <div class="card-3d">
                 <!-- Front Side -->
                 <div class="card-front" style="border-left:4px solid var(--accent-cyan);">
@@ -3818,9 +3772,20 @@ function renderCaseGenerator(container) {
 
     let currentStepIdx = 0;
     
+    if (state.generatorIntervalId) {
+      clearInterval(state.generatorIntervalId);
+      state.generatorIntervalId = null;
+    }
+
     const timer = setInterval(() => {
+      if (!previewBay.isConnected) {
+        clearInterval(timer);
+        if (state.generatorIntervalId === timer) state.generatorIntervalId = null;
+        return;
+      }
       if (geminiError) {
         clearInterval(timer);
+        if (state.generatorIntervalId === timer) state.generatorIntervalId = null;
         renderError(geminiError.message);
         return;
       }
@@ -3839,6 +3804,7 @@ function renderCaseGenerator(container) {
       } else {
         if (geminiResult) {
           clearInterval(timer);
+          if (state.generatorIntervalId === timer) state.generatorIntervalId = null;
           progress = 100;
           barFill.style.width = `100%`;
           percentageText.textContent = `100%`;
@@ -3846,6 +3812,7 @@ function renderCaseGenerator(container) {
           addInnerLog(`⚡ 合成成功！基因序列已完全就緒。`);
           
           setTimeout(async () => {
+            if (!previewBay.isConnected) return;
             geminiResult.category = disabilityType;
             
             // Preview container with Matrix scrambling decryption effects
@@ -3862,7 +3829,7 @@ function renderCaseGenerator(container) {
                 <div>
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                     <span style="font-size:1.8rem; background:rgba(6,182,212,0.1); border:1px solid rgba(6,182,212,0.2); width:40px; height:40px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center;">
-                      ${geminiResult.avatar || "👤"}
+                      ${escHtml(geminiResult.avatar || "👤")}
                     </span>
                     <span class="lcd-digital-badge" id="decrypted-age" style="font-size:0.72rem; padding:1px 6px;">[解碼中]</span>
                   </div>
@@ -3931,13 +3898,14 @@ function renderCaseGenerator(container) {
         }
       }
     }, 75);
+    state.generatorIntervalId = timer;
 
     function renderError(errMsg) {
       statusLcd.textContent = "GEN.ERROR";
       previewBay.innerHTML = `
         <h3 style="color:var(--accent-rose); font-size:1.15rem; font-weight:800; border-bottom:1px solid rgba(244,63,94,0.15); padding-bottom:8px;"><i class="fa-solid fa-triangle-exclamation"></i> 個案合成失敗</h3>
         <p style="color:var(--text-muted); font-size:0.8rem; margin:10px 0;">生命艙出現系統性拒絕或 API 連線中斷：</p>
-        <div style="background:rgba(244,63,94,0.06); padding:12px; border-radius:10px; border-left:4px solid var(--accent-rose); color:var(--text-bright); font-family:monospace; font-size:0.78rem; margin-bottom:20px; white-space:pre-wrap; max-height:160px; overflow-y:auto; line-height:1.4;">${errMsg}</div>
+        <div style="background:rgba(244,63,94,0.06); padding:12px; border-radius:10px; border-left:4px solid var(--accent-rose); color:var(--text-bright); font-family:monospace; font-size:0.78rem; margin-bottom:20px; white-space:pre-wrap; max-height:160px; overflow-y:auto; line-height:1.4;">${escHtml(errMsg)}</div>
         <button class="btn btn-primary" id="btn-synthesis-retry" style="width:100%; justify-content:center;"><i class="fa-solid fa-rotate-left"></i> 重新進入生命艙</button>
       `;
       
@@ -4317,7 +4285,8 @@ function startRoleplaySession(selectedCase) {
   if (sendBtn && textInput) {
     sendBtn.addEventListener("click", () => handleTextSubmit(textInput));
     textInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") handleTextSubmit(textInput);
+      // 避免中文輸入法（速成／倉頡／粵拼）選字按 Enter 時誤送半句話
+      if (e.key === "Enter" && !e.isComposing) handleTextSubmit(textInput);
     });
   }
 
@@ -4337,7 +4306,7 @@ function startRoleplaySession(selectedCase) {
   if (speechToggleBtn) {
     speechToggleBtn.addEventListener("click", () => {
       state.isSpeechMuted = !state.isSpeechMuted;
-      localStorage.setItem("rehab_speech_muted", state.isSpeechMuted);
+      safeWriteStorage("rehab_speech_muted", state.isSpeechMuted);
       
       if (state.isSpeechMuted) {
         speechToggleBtn.classList.add("muted");
@@ -4360,7 +4329,7 @@ function startRoleplaySession(selectedCase) {
   if (chromeFixBtn) {
     chromeFixBtn.addEventListener("click", () => {
       state.recognitionLang = "yue-Hant-HK";
-      localStorage.setItem("rehab_recognition_lang", "yue-Hant-HK");
+      safeWriteStorage("rehab_recognition_lang", "yue-Hant-HK");
       // Refresh the recognition lang on the live instance
       if (state.recognition) {
         state.recognition.lang = "yue-Hant-HK";
@@ -4441,6 +4410,7 @@ function renderChatBubble(sender, text, opts = {}) {
 }
 
 async function handleTextSubmit(inputEl) {
+  if (state.isSubmitting) return;
   const text = inputEl.value.trim();
   if (!text) return;
   
@@ -4449,28 +4419,37 @@ async function handleTextSubmit(inputEl) {
 }
 
 async function submitMessageToAI(text) {
+  if (state.isSubmitting || !state.activeSession) return;
+  state.isSubmitting = true;
+  const sessionRef = state.activeSession;
+  const sendBtn = document.getElementById("rp-send-btn");
+  if (sendBtn) sendBtn.disabled = true;
+
+  const turnController = new AbortController();
+  state.activeTurnAbortController = turnController;
+
   // 1. Render user speech bubble
   renderChatBubble("user", text);
 
   // Add to session history
-  state.activeSession.history.push({ role: "user", text: text });
+  sessionRef.history.push({ role: "user", text: text });
 
   // 注入已產生的即時干預指令 (Phase 13 督導對弈)
   // D15：先保留副本。清空發生在 API 呼叫之前，若該回合失敗而不還原，
   // 同工的干預指令會在重試時靜默消失（M5 引入的回歸）。
-  const queuedModifiers = (state.activeSession.promptModifiers || []).slice();
+  const queuedModifiers = (sessionRef.promptModifiers || []).slice();
   let apiUserText = text;
-  if (state.activeSession.promptModifiers && state.activeSession.promptModifiers.length > 0) {
-    const modifiersText = state.activeSession.promptModifiers.join("\n");
+  if (sessionRef.promptModifiers && sessionRef.promptModifiers.length > 0) {
+    const modifiersText = sessionRef.promptModifiers.join("\n");
     apiUserText = `${text}\n\n${modifiersText}`;
     
     // 將干預指令安全寫入會話歷史，讓導出的報告能保留完整的督導干預審計軌跡，但 UI 仍只呈現乾淨的對話
-    const lastHistoryItem = state.activeSession.history[state.activeSession.history.length - 1];
+    const lastHistoryItem = sessionRef.history[sessionRef.history.length - 1];
     if (lastHistoryItem) {
       lastHistoryItem.text = apiUserText;
     }
     
-    state.activeSession.promptModifiers = [];
+    sessionRef.promptModifiers = [];
   }
 
   // 2. Render typing indicator
@@ -4491,14 +4470,18 @@ async function submitMessageToAI(text) {
   try {
     // 3. Call Gemini / Mock reply
     // Prepare conversation history context for API (excluding the latest user turn)
-    const historyContext = state.activeSession.history.slice(0, -1);
+    const historyContext = sessionRef.history.slice(0, -1);
     const { reply, coachHint, scripted } = await generateClientReply(
       state.apiKey,
       state.selectedModel,
       state.activeCase,
       historyContext,
-      apiUserText
+      apiUserText,
+      turnController.signal
     );
+
+    // 若同工在等待回應期間已放棄或離開面談，靜默中止，絕不污染狀態或於他頁播放語音
+    if (state.activeSession !== sessionRef) return;
 
     // Remove typing
     if (typingEl) typingEl.remove();
@@ -4510,7 +4493,7 @@ async function submitMessageToAI(text) {
     //    scripted 一併寫入會話記錄，令匯出給督導的報告能分辨示範與真實練習。
     const modelEntry = { role: "model", text: reply };
     if (scripted) modelEntry.scripted = true;
-    state.activeSession.history.push(modelEntry);
+    sessionRef.history.push(modelEntry);
     const bubbleEl = renderChatBubble("ai", reply, { scripted: !!scripted });
 
     // 5. Trigger Cantonese TTS Synthesis
@@ -4532,12 +4515,17 @@ async function submitMessageToAI(text) {
       activeAvatar.classList.remove("avatar-pulsing-glow");
     }
 
+    // 使用者切換視圖主動中止請求時靜默結束，不彈出錯誤警告
+    if ((error && error.name === "AbortError") || state.activeSession !== sessionRef) {
+      return;
+    }
+
     // 失敗回合乾淨回滾：移除這一筆未配對的 user 記錄與其氣泡，
     // 否則它會污染下一回合送出的對話歷史，並使離線模式的 step 計算錯位。
     // 原文回填輸入框讓同工可直接重試，不必重打。
-    const lastEntry = state.activeSession.history[state.activeSession.history.length - 1];
+    const lastEntry = sessionRef.history[sessionRef.history.length - 1];
     if (lastEntry && lastEntry.role === "user") {
-      state.activeSession.history.pop();
+      sessionRef.history.pop();
     }
     const lastBubble = chatFeed ? chatFeed.lastElementChild : null;
     if (lastBubble && lastBubble.classList.contains("bubble-user")) {
@@ -4550,7 +4538,7 @@ async function submitMessageToAI(text) {
 
     // D15：把干預指令放回佇列，讓重試仍然帶著同工原本注入的臨床指令。
     if (queuedModifiers.length > 0) {
-      state.activeSession.promptModifiers = queuedModifiers.concat(state.activeSession.promptModifiers || []);
+      sessionRef.promptModifiers = queuedModifiers.concat(sessionRef.promptModifiers || []);
     }
 
     // 離線示範的劇本邊界是常態狀況，不是失敗；措辭必須誠實區分，
@@ -4574,6 +4562,13 @@ async function submitMessageToAI(text) {
     }
 
     alert(isDemoBoundary ? error.message : `對話生成失敗：${error.message}`);
+  } finally {
+    if (state.activeTurnAbortController === turnController) {
+      state.activeTurnAbortController = null;
+    }
+    state.isSubmitting = false;
+    const currentSendBtn = document.getElementById("rp-send-btn");
+    if (currentSendBtn) currentSendBtn.disabled = false;
   }
 }
 
@@ -4740,132 +4735,161 @@ async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn = false
     appendMiniMaxLog(`ℹ️ 金鑰為 sk- 標準格式 (國內版 / 國際版開放平台 API Key)`);
   }
 
-  // 整理候選 Group ID 優先級
+  // 整理候選 Group ID 優先級（最多 2 組，避免無效重試風暴）
   const candidateGids = [];
   if (userGid) candidateGids.push(userGid);
-  if (autoGid && !candidateGids.includes(autoGid)) candidateGids.push(autoGid);
+  else if (autoGid) candidateGids.push(autoGid);
   if (!candidateGids.includes("")) candidateGids.push("");
 
-  // 整理候選官方端點 (優先順序)
-  const candidateBases = isCn 
-    ? [
-        "https://api.minimaxi.chat/v1/t2a_v2",
-        "https://api.minimax.io/v1/t2a_v2",
-        "https://api.minimax.chat/v1/t2a_v2"
-      ]
+  // P0 安全修復：嚴格遵守使用者選擇的區域節點，絕不跨區將 Bearer Key 與對話外傳至另一區域。
+  const candidateBases = isCn
+    ? ["https://api.minimaxi.chat/v1/t2a_v2"]
     : [
         "https://api.minimax.io/v1/t2a_v2",
-        "https://api.minimax.chat/v1/t2a_v2",
-        "https://api.minimaxi.chat/v1/t2a_v2"
+        "https://api.minimax.chat/v1/t2a_v2"
       ];
 
-  // 整理候選語音聲線 (Voice ID) 優先級
+  // 整理候選語音聲線（選用聲線 + 1 組保底聲線）
   let primaryVoice = voiceId || "male-qn-qingse";
   if (primaryVoice === "cantonese_male") primaryVoice = "male-qn-qingse";
   if (primaryVoice === "cantonese_female") primaryVoice = "female-yujie";
 
   const isFemaleCandidate = primaryVoice.includes("female") || primaryVoice.includes("yujie") || primaryVoice.includes("shaonv") || primaryVoice.includes("tianmei");
-  const candidateVoices = isFemaleCandidate 
-    ? [primaryVoice, "female-yujie", "female-shaonv", "female-tianmei", "presenter_female"]
-    : [primaryVoice, "male-qn-qingse", "male-qn-jingying", "male-qn-daxuesheng", "presenter_male"];
+  const fallbackVoice = isFemaleCandidate ? "female-yujie" : "male-qn-qingse";
+  const uniqueCandidateVoices = [...new Set([primaryVoice, fallbackVoice])];
 
-  // 去重
-  const uniqueCandidateVoices = [...new Set(candidateVoices)];
+  const candidateModels = ["speech-02-turbo", "speech-01-turbo"];
+  const MAX_MINIMAX_ATTEMPTS = 6;
+  const MINIMAX_TIMEOUT_MS = 12000;
 
-  const candidateModels = ["speech-01-turbo", "speech-02-turbo", "speech-2.8-turbo"];
-  let lastError = null;
-  let attemptCount = 0;
+  // 建立有限的嘗試清單：若有已驗證快取組合則排最前
+  const attempts = [];
+  const seenKey = new Set();
+  const pushAttempt = (baseUrl, gid, curVoice, modelName) => {
+    const k = `${baseUrl}|${gid}|${curVoice}|${modelName}`;
+    if (!seenKey.has(k)) {
+      seenKey.add(k);
+      attempts.push({ baseUrl, gid, curVoice, modelName });
+    }
+  };
 
+  if (state.minimaxWorkingConfig && state.minimaxWorkingConfig.isCn === isCn) {
+    pushAttempt(
+      state.minimaxWorkingConfig.baseUrl,
+      state.minimaxWorkingConfig.gid,
+      primaryVoice,
+      state.minimaxWorkingConfig.modelName
+    );
+  }
   for (const baseUrl of candidateBases) {
     for (const gid of candidateGids) {
-      for (const curVoice of uniqueCandidateVoices) {
-        for (const modelName of candidateModels) {
-          attemptCount++;
-          const targetUrl = gid ? `${baseUrl}?GroupId=${encodeURIComponent(gid)}` : baseUrl;
-          appendMiniMaxLog(`\n[嘗試 #${attemptCount}] 發送請求至: ${targetUrl}`);
-          appendMiniMaxLog(`參數: model=${modelName}, voice_id=${curVoice}, text="${text.slice(0, 15)}..."`);
-
-          try {
-            const payload = {
-              model: modelName,
-              text: text,
-              stream: false,
-              language_boost: "Chinese,Yue",
-              voice_setting: {
-                voice_id: curVoice,
-                speed: 1.0,
-                vol: 1.0,
-                pitch: 0
-              },
-              audio_setting: {
-                sample_rate: 32000,
-                bitrate: 128000,
-                format: "mp3",
-                channel: 1
-              }
-            };
-
-            const response = await fetch(targetUrl, {
-              method: "POST",
-              headers: {
-                "Authorization": `Bearer ${cleanKey}`,
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify(payload)
-            });
-
-            appendMiniMaxLog(`HTTP 回應狀態: ${response.status} ${response.statusText}`);
-
-            const rawText = await response.text();
-            let result = null;
-            try {
-              result = JSON.parse(rawText);
-            } catch (e) {
-              appendMiniMaxLog(`⚠️ 非 JSON 回應內容: ${rawText.slice(0, 200)}`);
-            }
-
-            if (result) {
-              if (result.base_resp) {
-                appendMiniMaxLog(`伺服器返回 base_resp: status_code=${result.base_resp.status_code}, status_msg="${result.base_resp.status_msg || ''}"`);
-              }
-              if (result.base_resp && result.base_resp.status_code !== 0) {
-                const err = new Error(`MiniMax API Error (${result.base_resp.status_code}): ${result.base_resp.status_msg}`);
-                err.code = result.base_resp.status_code;
-                throw err;
-              }
-              if (result.data && result.data.audio) {
-                appendMiniMaxLog(`🎉 成功獲取音訊二進制數據 (Hex 長度: ${result.data.audio.length})！`);
-                const audioBytes = hexToUint8Array(result.data.audio);
-                if (!audioBytes) throw new Error("音訊解碼失敗");
-                appendMiniMaxLog(`✅ 成功解碼 MP3 音訊流 (聲線: ${curVoice})，準備播放！`);
-                const blob = new Blob([audioBytes], { type: "audio/mp3" });
-                return URL.createObjectURL(blob);
-              }
-            }
-
-            if (!response.ok) {
-              throw new Error(`HTTP ${response.status}: ${rawText}`);
-            }
-          } catch (err) {
-            lastError = err;
-            appendMiniMaxLog(`❌ 該輪嘗試失敗: ${err.message}`);
-            if (err.code === 2056) {
-              throw new Error("MiniMax (2056 額度不足)：您的帳戶餘額已耗盡，請至控制台充值。");
-            }
-            // 若錯誤是 2042 (voice_id 權限不足) 或 2049 (金鑰/端點)，繼續嘗試下一個候選組合
-            if (err.code && err.code !== 2049 && err.code !== 2042 && err.code !== 1004 && err.code !== 2013) {
-              throw err;
-            }
-          }
+      for (const modelName of candidateModels) {
+        for (const curVoice of uniqueCandidateVoices) {
+          pushAttempt(baseUrl, gid, curVoice, modelName);
         }
       }
     }
   }
 
+  let lastError = null;
+  let attemptCount = 0;
+
+  for (const { baseUrl, gid, curVoice, modelName } of attempts.slice(0, MAX_MINIMAX_ATTEMPTS)) {
+    attemptCount++;
+    const targetUrl = gid ? `${baseUrl}?GroupId=${encodeURIComponent(gid)}` : baseUrl;
+    // P0 / D8 隱私修復：日誌 URL 遮蔽 GroupId 值，絕不把明文帳號識別寫進診斷視窗。
+    const redactedLogUrl = gid ? `${baseUrl}?GroupId=[REDACTED]` : baseUrl;
+    appendMiniMaxLog(`\n[嘗試 #${attemptCount}/${Math.min(attempts.length, MAX_MINIMAX_ATTEMPTS)}] 發送請求至: ${redactedLogUrl}`);
+    appendMiniMaxLog(`參數: model=${modelName}, voice_id=${curVoice}, textLen=${text.length}`);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), MINIMAX_TIMEOUT_MS);
+
+    try {
+      const payload = {
+        model: modelName,
+        text: text,
+        stream: false,
+        language_boost: "Chinese,Yue",
+        voice_setting: {
+          voice_id: curVoice,
+          speed: 1.0,
+          vol: 1.0,
+          pitch: 0
+        },
+        audio_setting: {
+          sample_rate: 32000,
+          bitrate: 128000,
+          format: "mp3",
+          channel: 1
+        }
+      };
+
+      const response = await fetch(targetUrl, {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${cleanKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+
+      appendMiniMaxLog(`HTTP 回應狀態: ${response.status} ${response.statusText}`);
+
+      const rawText = await response.text();
+      let result = null;
+      try {
+        result = JSON.parse(rawText);
+      } catch (e) {
+        appendMiniMaxLog(`⚠️ 非 JSON 回應（長度 ${rawText.length}）`);
+      }
+
+      if (result) {
+        if (result.base_resp) {
+          appendMiniMaxLog(`伺服器返回 base_resp: status_code=${result.base_resp.status_code}, status_msg="${result.base_resp.status_msg || ''}"`);
+        }
+        if (result.base_resp && result.base_resp.status_code !== 0) {
+          const err = new Error(`MiniMax API Error (${result.base_resp.status_code}): ${result.base_resp.status_msg}`);
+          err.code = result.base_resp.status_code;
+          throw err;
+        }
+        if (result.data && result.data.audio) {
+          appendMiniMaxLog(`🎉 成功獲取音訊二進制數據 (Hex 長度: ${result.data.audio.length})！`);
+          const audioBytes = hexToUint8Array(result.data.audio);
+          if (!audioBytes) throw new Error("音訊解碼失敗");
+          state.minimaxWorkingConfig = { isCn, baseUrl, gid, modelName };
+          appendMiniMaxLog(`✅ 成功解碼 MP3 音訊流 (聲線: ${curVoice})，準備播放！`);
+          const blob = new Blob([audioBytes], { type: "audio/mp3" });
+          return URL.createObjectURL(blob);
+        }
+      }
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+    } catch (err) {
+      clearTimeout(timeoutId);
+      const normalizedErr = (err && err.name === "AbortError")
+        ? new Error(`MiniMax 請求逾時（超過 ${MINIMAX_TIMEOUT_MS / 1000} 秒）`)
+        : err;
+      lastError = normalizedErr;
+      appendMiniMaxLog(`❌ 該輪嘗試失敗: ${normalizedErr.message}`);
+      if (normalizedErr.code === 2056) {
+        throw new Error("MiniMax (2056 額度不足)：您的帳戶餘額已耗盡，請至控制台充值。");
+      }
+      // 僅對端點/聲線相容錯誤繼續下一候選；明確業務錯立即停止，防止風暴
+      if (normalizedErr.code && normalizedErr.code !== 2049 && normalizedErr.code !== 2042 && normalizedErr.code !== 1004 && normalizedErr.code !== 2013) {
+        throw normalizedErr;
+      }
+    }
+  }
+
   appendMiniMaxLog("══════════════════════════════════════════");
-  appendMiniMaxLog("❌ 所有候選端點與 Group ID 組合皆返回 2049。");
+  appendMiniMaxLog(`❌ 已達上限（${attemptCount} 次嘗試）仍無法取得語音，自動降級至系統語音。`);
   const keyTypeHint = cleanKey.startsWith("sk-") ? `（金鑰格式為 sk- 標準格式）` : `（金鑰為 JWT 格式）`;
-  throw new Error(`MiniMax 認證失敗 (Error 2049: invalid api key) ${keyTypeHint}。\n\n請複製下方「🔍 診斷日誌」直接發送給我們，我們將根據伺服器的真實響應為您精確找出原因！`);
+  throw new Error(`MiniMax 連線失敗 ${keyTypeHint}：${lastError ? lastError.message : "所有候選組合皆失敗"}`);
 }
 
 /**
@@ -5156,7 +5180,7 @@ async function endRoleplaySession() {
       caseId: state.activeCase.id,
       caseName: state.activeCase.name,
       caseAvatar: state.activeCase.avatar || "👤",
-      caseDiagnostic: state.activeCase.diagnostic || "",
+      caseDiagnostic: state.activeCase.health_condition || state.activeCase.diagnostic || "",
       history: JSON.parse(JSON.stringify(state.activeSession.history)),
       notes: JSON.parse(JSON.stringify(state.activeSession.notes)),
       report: report
@@ -5260,6 +5284,13 @@ function bindVaultRetryWrite() {
       state.historySessions.unshift(pendingVaultWrite);
       pendingVaultWrite = null;
       if (state.activeSession) state.activeSession.vaultedAt = new Date().toISOString();
+      // B5：重試寫入成功後補跑徽章判定，避免漏發本次應得徽章。
+      const recordAfterRetry = computeCounselorRecord(state.historySessions);
+      checkAndUnlockAchievements("first_session");
+      checkAndUnlockAchievements("empathy_master");
+      if (recordAfterRetry.distinctCaseIds.size >= 3) {
+        checkAndUnlockAchievements("combat_specialist");
+      }
       AudioSynth.playSuccess();
       const card = document.querySelector(".vault-write-failure-card");
       if (card) {
@@ -5328,7 +5359,7 @@ function renderSessionCompletedWithoutEvaluation(container, persisted) {
 
       <div style="display:flex; flex-direction:column; gap:8px;">
         <h4 style="font-size:0.88rem; font-weight:800; color:var(--text-bright);"><i class="fa-solid fa-pen-nib"></i> 面談日誌記錄</h4>
-        <pre style="font-family:inherit; font-size:0.8rem; color:var(--text-main); white-space:pre-wrap; line-height:1.7; background:var(--nested-bg-medium); padding:14px; border-radius:8px; max-height:220px; overflow-y:auto;">${escHtml(notes.soap || notes.icf || "（本次面談未撰寫日誌記錄）")}</pre>
+        <pre style="font-family:inherit; font-size:0.8rem; color:var(--text-main); white-space:pre-wrap; line-height:1.7; background:var(--nested-bg-medium); padding:14px; border-radius:8px; max-height:220px; overflow-y:auto;">${escHtml(formatSessionNotesForDisplay(notes, "（本次面談未撰寫日誌記錄）"))}</pre>
       </div>
 
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -5463,7 +5494,7 @@ function renderSessionReport(container, report, persisted) {
         <!-- Dynamic Notes Displayed -->
         <div style="background:rgba(255,255,255,0.01); border:1px solid var(--card-border); border-radius:8px; padding:12px;">
           <h4 style="font-size:0.85rem; font-weight:700; color:var(--text-bright); margin-bottom:6px;"><i class="fa-solid fa-pen-nib"></i> 面談日誌記錄備份：</h4>
-          <pre style="font-family:inherit; font-size:0.75rem; color:var(--text-muted); white-space:pre-wrap; max-height:100px; overflow-y:auto;">${escHtml(state.activeSession.notes.soap || state.activeSession.notes.icf || "（同工本次面談未有撰寫日誌記錄）")}</pre>
+          <pre style="font-family:inherit; font-size:0.75rem; color:var(--text-muted); white-space:pre-wrap; max-height:100px; overflow-y:auto;">${escHtml(formatSessionNotesForDisplay(state.activeSession.notes, "（同工本次面談未有撰寫日誌記錄）"))}</pre>
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:auto;">
@@ -6419,18 +6450,18 @@ function renderAnalytics(container) {
           const evaluated = hasEvaluation(session);
           const avgScore = evaluated ? Math.round((session.report.scores.empathy + session.report.scores.changeTalk + session.report.scores.actFlexibility + session.report.scores.icfAccuracy + session.report.scores.actionPlanning) / 5) : null;
           return `
-            <div class="history-card" data-session-id="${session.id}">
+            <div class="history-card" data-session-id="${escHtml(session.id)}">
               <div class="history-card-header">
                 <span class="history-card-avatar">${escHtml(session.caseAvatar)}</span>
-                <span class="history-card-date">${session.date}</span>
+                <span class="history-card-date">${escHtml(session.date)}</span>
               </div>
               <div class="history-card-name">${escHtml(session.caseName)}</div>
               <div class="history-card-diag">${escHtml(session.caseDiagnostic)}</div>
               <div class="history-card-scores">
                 ${evaluated ? `
-                  <span class="history-score-tag high">${state.locale === "en" ? "Avg" : "平均"} ${avgScore}分</span>
-                  <span class="history-score-tag">${state.locale === "en" ? "Empathy" : "同理"} ${session.report.scores.empathy}</span>
-                  <span class="history-score-tag">${state.locale === "en" ? "ACT" : "彈性"} ${session.report.scores.actFlexibility}</span>
+                  <span class="history-score-tag high">${state.locale === "en" ? "Avg" : "平均"} ${escHtml(avgScore)}分</span>
+                  <span class="history-score-tag">${state.locale === "en" ? "Empathy" : "同理"} ${escHtml(session.report.scores.empathy)}</span>
+                  <span class="history-score-tag">${state.locale === "en" ? "ACT" : "彈性"} ${escHtml(session.report.scores.actFlexibility)}</span>
                 ` : `
                   <span class="history-score-tag" style="border-color:rgba(245,158,11,0.4); color:var(--accent-amber); background:rgba(245,158,11,0.1);">
                     <i class="fa-solid fa-clapperboard"></i> ${state.locale === "en" ? "Demo — not evaluated" : "離線示範 · 未評估"}
@@ -6912,7 +6943,7 @@ function showSessionDetailPopup(session) {
             <h4 style="font-size:0.88rem; font-weight:700; color:var(--text-bright); margin-bottom:8px;">
               <i class="fa-solid fa-pen-to-square"></i> ${state.locale === "en" ? "Session Log Backups" : "面談日誌備份"}
             </h4>
-            <pre style="font-family:inherit; font-size:0.85rem; color:var(--text-main); white-space:pre-wrap; line-height:1.6;">${escHtml(session.notes.soap || session.notes.icf || (state.locale === "en" ? "No notes recorded for this session." : "本次面談未撰寫任何日誌記錄。"))}</pre>
+            <pre style="font-family:inherit; font-size:0.85rem; color:var(--text-main); white-space:pre-wrap; line-height:1.6;">${escHtml(formatSessionNotesForDisplay(session.notes, state.locale === "en" ? "No notes recorded for this session." : "本次面談未撰寫任何日誌記錄。"))}</pre>
           </div>
         </div>
 
@@ -7029,7 +7060,7 @@ function renderSettings(container) {
         
         <div class="form-group">
           <label>同工姓名 / 用戶姓名 (User Name)</label>
-          <input type="text" id="set-user-name" value="${state.userName || ''}" placeholder="例如：陳大文 (請輸入你的姓名)" />
+          <input type="text" id="set-user-name" value="${escHtml(state.userName || '')}" placeholder="例如：陳大文 (請輸入你的姓名)" />
           <p style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
             👤 輸入你的姓名後，左下角的「職業復康同工」將會更新為「職業復康同工 (你的姓名)」。
           </p>
@@ -7037,7 +7068,7 @@ function renderSettings(container) {
 
         <div class="form-group">
           <label>Google Gemini API 金鑰 (API Key)</label>
-          <input type="password" id="set-api-key" value="${state.apiKey}" placeholder="輸入 AI 在線模式的金鑰 (AI-ZASy...)" />
+          <input type="password" id="set-api-key" value="${escHtml(state.apiKey)}" placeholder="輸入 AI 在線模式的金鑰 (AI-ZASy...)" />
           <p style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
             🔑 金鑰直接存放於你本地瀏覽器的安全 localStorage 中，純前端直連 Google Gemini REST 端點，保障機構數據安全。如無金鑰，系統將以預設的高質量 Mock 數據運行離線體驗模式。
           </p>
@@ -7052,8 +7083,8 @@ function renderSettings(container) {
           <label>大語言模型選擇 (Gemini Model)</label>
           <select id="set-model">
             <option value="gemini-2.5-flash" ${state.selectedModel === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash (推薦：最新高效能且極速回應)</option>
-            <option value="gemini-3.1-flash-lite" ${state.selectedModel === 'gemini-3.1-flash-lite' ? 'selected' : ''}>Gemini 3.1 Flash-Lite (極速：超低延遲極致對答)</option>
-            <option value="gemini-1.5-pro" ${state.selectedModel === 'gemini-1.5-pro' ? 'selected' : ''}>Gemini 1.5 Pro (深度：專業臨床同理與督導評估)</option>
+            <option value="gemini-2.5-flash-lite" ${state.selectedModel === 'gemini-2.5-flash-lite' ? 'selected' : ''}>Gemini 2.5 Flash-Lite (極速：超低延遲與低成本對答)</option>
+            <option value="gemini-2.5-pro" ${state.selectedModel === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini 2.5 Pro (深度：專業臨床同理與督導評估)</option>
           </select>
         </div>
 
@@ -7063,19 +7094,19 @@ function renderSettings(container) {
           </label>
           <select id="set-tts-engine">
             <option value="system" ${state.ttsEngine === 'system' ? 'selected' : ''}>系統原生語音 (免費 / 免 API 金鑰)</option>
-            <option value="minimax-global" ${state.ttsEngine === 'minimax-global' ? 'selected' : ''}>MiniMax 國際版 (api.minimax.chat - 擬真粵語推薦 ⭐)</option>
+            <option value="minimax-global" ${state.ttsEngine === 'minimax-global' ? 'selected' : ''}>MiniMax 國際版 (api.minimax.io - 擬真粵語推薦 ⭐)</option>
             <option value="minimax-cn" ${state.ttsEngine === 'minimax-cn' ? 'selected' : ''}>MiniMax 國內版 (api.minimaxi.chat - 中國大陸節點)</option>
           </select>
 
           <div id="minimax-config-panel" style="${state.ttsEngine && state.ttsEngine.startsWith('minimax') ? 'display:flex;' : 'display:none;'} flex-direction:column; gap:10px; margin-top:4px;">
             <div>
               <label style="font-size:0.8rem; color:var(--text-muted);">MiniMax API 金鑰 (API Key)</label>
-              <input type="password" id="set-minimax-api-key" value="${state.minimaxApiKey || ''}" placeholder="輸入 MiniMax API Key (eyJ...)" style="margin-top:2px;" />
+              <input type="password" id="set-minimax-api-key" value="${escHtml(state.minimaxApiKey || '')}" placeholder="輸入 MiniMax API Key (eyJ...)" style="margin-top:2px;" />
             </div>
 
             <div>
               <label style="font-size:0.8rem; color:var(--text-muted);">MiniMax Group ID (用戶群組 ID)</label>
-              <input type="text" id="set-minimax-group-id" value="${state.minimaxGroupId || ''}" placeholder="例如：181234567890..." style="margin-top:2px;" />
+              <input type="text" id="set-minimax-group-id" value="${escHtml(state.minimaxGroupId || '')}" placeholder="例如：181234567890..." style="margin-top:2px;" />
             </div>
 
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
@@ -7124,7 +7155,7 @@ function renderSettings(container) {
                   </button>
                 </div>
               </div>
-              <pre id="minimax-debug-log" style="background:#090d16; border:1px solid rgba(6,182,212,0.25); color:#38bdf8; padding:10px; border-radius:6px; font-size:0.72rem; max-height:180px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; font-family:monospace; line-height:1.4;">${(state.minimaxLogs && state.minimaxLogs.length > 0) ? state.minimaxLogs.join("\n") : "點擊上方「測試發音」按鈕後，此處將實時輸出連線握手、HTTP 狀態碼與 MiniMax 原始返回內容...（日誌只保留在本次會話，不寫入本機儲存）"}</pre>
+              <pre id="minimax-debug-log" style="background:#090d16; border:1px solid rgba(6,182,212,0.25); color:#38bdf8; padding:10px; border-radius:6px; font-size:0.72rem; max-height:180px; overflow-y:auto; white-space:pre-wrap; word-break:break-all; font-family:monospace; line-height:1.4;">${(state.minimaxLogs && state.minimaxLogs.length > 0) ? escHtml(state.minimaxLogs.join("\n")) : "點擊上方「測試發音」按鈕後，此處將實時輸出連線握手、HTTP 狀態碼與 MiniMax 原始返回內容...（日誌只保留在本次會話，不寫入本機儲存）"}</pre>
             </div>
           </div>
         </div>
@@ -7339,7 +7370,7 @@ function renderSettings(container) {
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     
-    const userName = document.getElementById("set-user-name").value.trim();
+    const userName = sanitizeUserName(document.getElementById("set-user-name").value);
     const key = document.getElementById("set-api-key").value.trim();
     const model = document.getElementById("set-model").value;
     const ttsEngine = document.getElementById("set-tts-engine").value;
@@ -7358,19 +7389,20 @@ function renderSettings(container) {
     state.minimaxGroupId = minimaxGroup;
     state.minimaxMaleTimbre = maleTimbre;
     state.minimaxFemaleTimbre = femaleTimbre;
+    state.minimaxWorkingConfig = null; // 變更設定後重置端點快取
     state.selectedVoiceName = voice;
     state.recognitionLang = recLang;
 
-    localStorage.setItem("rehab_user_name", userName);
-    localStorage.setItem("rehab_gemini_api_key", key);
-    localStorage.setItem("rehab_selected_model", model);
-    localStorage.setItem("rehab_tts_engine", ttsEngine);
-    localStorage.setItem("rehab_minimax_api_key", minimaxKey);
-    localStorage.setItem("rehab_minimax_group_id", minimaxGroup);
-    localStorage.setItem("rehab_minimax_male_timbre", maleTimbre);
-    localStorage.setItem("rehab_minimax_female_timbre", femaleTimbre);
-    localStorage.setItem("rehab_selected_voice", voice);
-    localStorage.setItem("rehab_recognition_lang", recLang);
+    safeWriteStorage("rehab_user_name", userName);
+    safeWriteStorage("rehab_gemini_api_key", key);
+    safeWriteStorage("rehab_selected_model", model);
+    safeWriteStorage("rehab_tts_engine", ttsEngine);
+    safeWriteStorage("rehab_minimax_api_key", minimaxKey);
+    safeWriteStorage("rehab_minimax_group_id", minimaxGroup);
+    safeWriteStorage("rehab_minimax_male_timbre", maleTimbre);
+    safeWriteStorage("rehab_minimax_female_timbre", femaleTimbre);
+    safeWriteStorage("rehab_selected_voice", voice);
+    safeWriteStorage("rehab_recognition_lang", recLang);
 
     updateStaticUIStrings();
     updateApiBadge();
@@ -7455,25 +7487,17 @@ function renderSettings(container) {
       }
       state.historySessions = [];
 
-      // 2b. Clear LocalStorage variables
-      localStorage.removeItem("rehab_sessions_history");
-      localStorage.removeItem("rehab_custom_cases");
-      localStorage.removeItem("rehab_unlocked_achievements");
+      // 2b. Clear LocalStorage learning progress (保留 Gemini / MiniMax API 金鑰，與介面說明一致)
+      safeRemoveStorage("rehab_sessions_history");
+      safeRemoveStorage("rehab_custom_cases");
+      safeRemoveStorage("rehab_unlocked_achievements");
       // 兩鍵已於 Milestone 7 停用（D7），此處仍移除以清掉舊安裝的殘留值。
-      localStorage.removeItem("rehab_completed_cases_count");
-      localStorage.removeItem("rehab_completed_case_ids");
-      localStorage.removeItem("rehab_m7_achievement_reconcile");
-      localStorage.removeItem("rehab_selected_voice");
-      localStorage.removeItem("rehab_speech_muted");
-      localStorage.removeItem("rehab_theory_progress");
-      localStorage.removeItem("rehab_user_name");
-      localStorage.removeItem("rehab_tts_engine");
-      localStorage.removeItem("rehab_minimax_api_key");
-      localStorage.removeItem("rehab_minimax_group_id");
-      localStorage.removeItem("rehab_minimax_male_timbre");
-      localStorage.removeItem("rehab_minimax_female_timbre");
+      safeRemoveStorage("rehab_completed_cases_count");
+      safeRemoveStorage("rehab_completed_case_ids");
+      safeRemoveStorage("rehab_m7_achievement_reconcile");
+      safeRemoveStorage("rehab_theory_progress");
 
-      // 3. Reset state properties to defaults
+      // 3. Reset learning progress state properties to defaults (保留金鑰與語音偏好)
       state.cases = [...MOCK_CASES];
       state.unlockedAchievements = [];
       state.achievementsReconciledCount = 0;
@@ -7481,14 +7505,6 @@ function renderSettings(container) {
       state.activeSession = null;
       state.miGameScore = 0;
       state.miGameIndex = 0;
-      state.isSpeechMuted = false;
-      state.selectedVoiceName = "";
-      state.userName = "";
-      state.ttsEngine = "system";
-      state.minimaxApiKey = "";
-      state.minimaxGroupId = "";
-      state.minimaxMaleTimbre = "cantonese_male";
-      state.minimaxFemaleTimbre = "cantonese_female";
       state.theoryProgress = {
         act: { info: false, flashcards: false, test: false },
         mi: { info: false, flashcards: false, test: false },
@@ -8110,7 +8126,8 @@ function initSoapAssistantDrawer() {
       const timeStr = new Date().toLocaleTimeString();
       const logSpan = document.createElement("span");
       logSpan.style.color = "var(--accent-cyan)";
-      logSpan.innerHTML = `<b style="color:var(--text-muted);">[${timeStr}]</b> 注入成功：${directive.substring(0, 16)}${directive.length > 16 ? '...' : ''}`;
+      const preview = directive.substring(0, 16) + (directive.length > 16 ? "..." : "");
+      logSpan.innerHTML = `<b style="color:var(--text-muted);">[${escHtml(timeStr)}]</b> 注入成功：${escHtml(preview)}`;
       
       if (interventionLogs.textContent.includes("目前為預設模擬環境")) {
         interventionLogs.innerHTML = "";
