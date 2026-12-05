@@ -2,10 +2,10 @@
 import { MOCK_CASES } from "../data/mockData.js";
 import { getDailyUsage, setDailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP } from "../services/geminiService.js";
 import { RehabCounselorDB } from "../utils/db.js";
-import { escHtml, sanitizeUserName, safeWriteStorage, safeRemoveStorage } from "../utils/sanitize.js";
+import { escHtml, sanitizeImportedCase, sanitizeUserName, safeWriteStorage, safeRemoveStorage } from "../utils/sanitize.js";
 import { state, updateStaticUIStrings, updateApiBadge } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
-import { getCustomCases, vaultDegradedNotice, downloadVaultBackup, restoreVaultBackup } from "../core/vaultController.js";
+import { getCustomCases, persistCustomCases, persistPracticeAttempt, vaultDegradedNotice, downloadVaultBackup, restoreVaultBackup } from "../core/vaultController.js";
 import { extractGroupIdFromJwt, fetchMiniMaxTTSAudio } from "../core/speechEngine.js";
 import { switchView } from "../core/router.js";
 
@@ -210,7 +210,7 @@ export function renderSettings(container) {
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;">
             <div style="flex:1; min-width:220px;">
               <p style="font-size:0.78rem; color:var(--text-bright); font-weight:700; margin-bottom:2px;">
-                目前儲存：${state.historySessions.length} 場面談紀錄 · ${getCustomCases().length} 個自定義個案
+                目前儲存：${state.historySessions.length} 場面談紀錄 · ${getCustomCases().length} 個自定義個案 · ${(state.practiceAttempts || []).length} 筆練習紀錄
               </p>
               <p style="font-size:0.72rem; color:var(--text-muted); line-height:1.4;">
                 儲存引擎：${state.vaultMode === "indexeddb"
@@ -235,6 +235,29 @@ export function renderSettings(container) {
             <b style="color:var(--text-bright);">但蓄意不含 Gemini / MiniMax API 金鑰</b>，可安全轉存或交予督導。
             還原為覆蓋式操作，會先清空現有保險箱。
           </p>
+        </div>
+      </div>
+
+      <div style="border-top: 1px solid var(--card-border); margin-top: 20px; padding-top: 20px;">
+        <h4 style="font-size:0.88rem; font-weight:800; color:var(--accent-purple); display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+          <i class="fa-solid fa-book-medical"></i> 培訓主管教材管理 (Editable Teaching Material JSON)
+        </h4>
+        <div style="background:rgba(124,58,237,0.05); border:1px dashed rgba(124,58,237,0.3); border-radius:8px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+          <div style="flex:1; min-width:220px;">
+            <p style="font-size:0.78rem; color:var(--text-bright); font-weight:700; margin-bottom:2px;">免改程式擴充個案庫（PRD「Teaching Material Is Data」）</p>
+            <p style="font-size:0.72rem; color:var(--text-muted); line-height:1.45;">
+              內建教材均已抽離至 <code>src/content/*.json</code>。培訓主管可匯出現有個案 JSON 範本編輯，或直接匯入自訂個案陣列 JSON 檔案至本機個案庫。
+            </p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="rp-content-export-btn" type="button" class="btn" style="font-size:0.75rem; padding:6px 12px; border-color:rgba(124,58,237,0.45); color:var(--accent-purple);">
+              <i class="fa-solid fa-file-code"></i> 匯出個案 JSON 範本
+            </button>
+            <button id="rp-content-import-btn" type="button" class="btn" style="font-size:0.75rem; padding:6px 12px; border-color:rgba(124,58,237,0.45); color:var(--text-bright);">
+              <i class="fa-solid fa-file-import"></i> 匯入個案包 JSON
+            </button>
+            <input type="file" id="rp-content-import-input" accept="application/json,.json" style="display:none;">
+          </div>
         </div>
       </div>
 
@@ -455,6 +478,60 @@ export function renderSettings(container) {
     });
   }
 
+  // M12 / D29：培訓主管教材 JSON 範本匯出／個案包匯入
+  const contentExportBtn = document.getElementById("rp-content-export-btn");
+  if (contentExportBtn) {
+    contentExportBtn.addEventListener("click", () => {
+      AudioSynth.playClick();
+      const blob = new Blob([JSON.stringify(state.cases, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rehab-cases-pack.json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  const contentImportBtn = document.getElementById("rp-content-import-btn");
+  const contentImportInput = document.getElementById("rp-content-import-input");
+  if (contentImportBtn && contentImportInput) {
+    contentImportBtn.addEventListener("click", () => {
+      AudioSynth.playClick();
+      contentImportInput.click();
+    });
+    contentImportInput.addEventListener("change", async () => {
+      const file = contentImportInput.files && contentImportInput.files[0];
+      if (!file) { contentImportInput.value = ""; return; }
+      try {
+        const parsed = JSON.parse(await file.text());
+        const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.cases) ? parsed.cases : null);
+        if (!list) throw new Error("JSON 必須為個案陣列或包含 cases 陣列的物件。");
+        let added = 0;
+        for (const raw of list) {
+          const clean = sanitizeImportedCase(raw);
+          if (!clean || !clean.name || !clean.health_condition) continue;
+          clean.id = `pack_${Date.now()}_${added}_${Math.random().toString(36).slice(2, 5)}`;
+          state.cases.unshift(clean);
+          added++;
+        }
+        if (added === 0) throw new Error("檔案中沒有包含必要欄位（name、health_condition）的有效個案。");
+        await persistCustomCases();
+        await persistPracticeAttempt({ kind: "case_created", itemId: `pack_${added}`, correct: true, score: added, maxScore: added });
+        AudioSynth.playSuccess();
+        alert(`✅ 成功匯入 ${added} 個教材個案至本機個案庫！`);
+        switchView("settings");
+      } catch (err) {
+        AudioSynth.playError();
+        alert(`匯入教材包失敗：${err.message}`);
+      } finally {
+        contentImportInput.value = "";
+      }
+    });
+  }
+
   // Attach Settings Reset Progress Submit
   const resetBtn = document.getElementById("rp-reset-progress-btn");
   if (resetBtn) {
@@ -491,10 +568,12 @@ export function renderSettings(container) {
         return;
       }
       state.historySessions = [];
+      state.practiceAttempts = [];
 
       // 2b. Clear LocalStorage learning progress (保留 Gemini / MiniMax API 金鑰，與介面說明一致)
       safeRemoveStorage("rehab_sessions_history");
       safeRemoveStorage("rehab_custom_cases");
+      safeRemoveStorage("rehab_practice_attempts");
       safeRemoveStorage("rehab_unlocked_achievements");
       // 兩鍵已於 Milestone 7 停用（D7），此處仍移除以清掉舊安裝的殘留值。
       safeRemoveStorage("rehab_completed_cases_count");

@@ -2,6 +2,8 @@
 import { escHtml } from "../utils/sanitize.js";
 import { state } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
+import { bindRovingNavigation, updateZoneAccessibleName } from "../core/a11y.js";
+import { persistPracticeAttempt } from "../core/vaultController.js";
 import { checkAndUnlockAchievements } from "../core/achievements.js";
 import { switchView } from "../core/router.js";
 import { startRoleplaySession } from "./roleplayView.js";
@@ -28,11 +30,13 @@ export function startICFAssessment(selectedCase) {
         <h4 style="font-size:0.95rem; font-weight:800; color:var(--text-bright); border-bottom:1px solid var(--card-border); padding-bottom:8px;">
           案主特徵因子池 (${factors.length} 個)
         </h4>
-        <p style="font-size:0.75rem; color:var(--text-muted);">請點擊或拖放特徵到右側對應的 ICF 維度。小組共同研討效果更佳！</p>
+        <p style="font-size:0.75rem; color:var(--text-muted);">
+          滑鼠拖放，或用鍵盤／點擊選取左側因子（Enter／Space），再用方向鍵切換右側維度標題並按 Enter／Space 放入（Escape 取消選取）。
+        </p>
         
-        <div id="icf-factor-pool" style="display:flex; flex-direction:column; gap:8px; overflow-y:auto; max-height:450px;">
+        <div id="icf-factor-pool" role="listbox" aria-label="待分類特徵因子" style="display:flex; flex-direction:column; gap:8px; overflow-y:auto; max-height:450px;">
           ${factors.map((f, idx) => `
-            <div class="icf-source-factor" draggable="true" id="icf-factor-${idx}" data-type="${escHtml(f.type)}" data-text="${escHtml(f.text)}">
+            <div class="icf-source-factor" role="option" aria-selected="false" tabindex="${idx === 0 ? '0' : '-1'}" data-activate draggable="true" id="icf-factor-${idx}" data-type="${escHtml(f.type)}" data-text="${escHtml(f.text)}">
               <i class="fa-solid fa-grip-vertical" style="color:var(--text-muted); margin-right:6px;"></i> ${escHtml(f.text)}
             </div>
           `).join("")}
@@ -45,41 +49,42 @@ export function startICFAssessment(selectedCase) {
         <!-- ICF Matrix Layout Grid -->
         <div class="icf-matrix-grid">
           <!-- 1. Health Condition (Occupies top-left or separate box) -->
-          <div class="glass-card icf-drop-zone" id="icf-zone-health_condition" data-zone="health_condition">
-            <h4><i class="fa-solid fa-notes-medical" style="color:var(--accent-rose);"></i> 健康狀況</h4>
+          <div class="glass-card icf-drop-zone" id="icf-zone-health_condition" data-zone="health_condition" data-zone-label="健康狀況">
+            <h4 class="icf-zone-header-btn" role="button" tabindex="0" data-activate aria-label="放入「健康狀況」，目前 0 項"><i class="fa-solid fa-notes-medical" style="color:var(--accent-rose);"></i> 健康狀況</h4>
             <div class="zone-mount-point" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
           </div>
 
           <!-- 2. Body Functions & Structures -->
-          <div class="glass-card icf-drop-zone" id="icf-zone-body_functions" data-zone="body_functions">
-            <h4><i class="fa-solid fa-stethoscope" style="color:var(--accent-purple);"></i> 身體功能結構</h4>
+          <div class="glass-card icf-drop-zone" id="icf-zone-body_functions" data-zone="body_functions" data-zone-label="身體功能結構">
+            <h4 class="icf-zone-header-btn" role="button" tabindex="-1" data-activate aria-label="放入「身體功能結構」，目前 0 項"><i class="fa-solid fa-stethoscope" style="color:var(--accent-purple);"></i> 身體功能結構</h4>
             <div class="zone-mount-point" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
           </div>
 
           <!-- 3. Activities -->
-          <div class="glass-card icf-drop-zone" id="icf-zone-activities" data-zone="activities">
-            <h4><i class="fa-solid fa-wheelchair" style="color:var(--accent-cyan);"></i> 個人活動 (Capacity)</h4>
+          <div class="glass-card icf-drop-zone" id="icf-zone-activities" data-zone="activities" data-zone-label="個人活動 (Capacity)">
+            <h4 class="icf-zone-header-btn" role="button" tabindex="-1" data-activate aria-label="放入「個人活動 (Capacity)」，目前 0 項"><i class="fa-solid fa-wheelchair" style="color:var(--accent-cyan);"></i> 個人活動 (Capacity)</h4>
             <div class="zone-mount-point" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
           </div>
 
           <!-- 4. Participation -->
-          <div class="glass-card icf-drop-zone" id="icf-zone-participation" data-zone="participation">
-            <h4><i class="fa-solid fa-briefcase" style="color:var(--accent-green);"></i> 社會參與 (Performance)</h4>
+          <div class="glass-card icf-drop-zone" id="icf-zone-participation" data-zone="participation" data-zone-label="社會參與 (Performance)">
+            <h4 class="icf-zone-header-btn" role="button" tabindex="-1" data-activate aria-label="放入「社會參與 (Performance)」，目前 0 項"><i class="fa-solid fa-briefcase" style="color:var(--accent-green);"></i> 社會參與 (Performance)</h4>
             <div class="zone-mount-point" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
           </div>
 
           <!-- 5. Environmental Factors -->
-          <div class="glass-card icf-drop-zone" id="icf-zone-environmental_factors" data-zone="environmental_factors">
-            <h4><i class="fa-solid fa-building-columns" style="color:var(--accent-amber);"></i> 環境因素</h4>
+          <div class="glass-card icf-drop-zone" id="icf-zone-environmental_factors" data-zone="environmental_factors" data-zone-label="環境因素">
+            <h4 class="icf-zone-header-btn" role="button" tabindex="-1" data-activate aria-label="放入「環境因素」，目前 0 項"><i class="fa-solid fa-building-columns" style="color:var(--accent-amber);"></i> 環境因素</h4>
             <div class="zone-mount-point" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
           </div>
 
           <!-- 6. Personal Factors -->
-          <div class="glass-card icf-drop-zone" id="icf-zone-personal_factors" data-zone="personal_factors">
-            <h4><i class="fa-solid fa-user" style="color:var(--text-muted);"></i> 個人因素</h4>
+          <div class="glass-card icf-drop-zone" id="icf-zone-personal_factors" data-zone="personal_factors" data-zone-label="個人因素">
+            <h4 class="icf-zone-header-btn" role="button" tabindex="-1" data-activate aria-label="放入「個人因素」，目前 0 項"><i class="fa-solid fa-user" style="color:var(--text-muted);"></i> 個人因素</h4>
             <div class="zone-mount-point" style="margin-top:8px; display:flex; flex-direction:column; gap:6px;"></div>
           </div>
         </div>
+        <div id="icf-board-live-status" role="status" aria-live="polite" style="font-size:0.78rem; color:var(--accent-cyan); min-height:1.2em;"></div>
 
         <!-- Submit Evaluation bar -->
         <div style="display:flex; justify-content:flex-end; gap:12px;">
@@ -106,33 +111,97 @@ export function startICFAssessment(selectedCase) {
 
 export function initICFDragAndDrop() {
   const pool = document.getElementById("icf-factor-pool");
-  const factors = pool.querySelectorAll(".icf-source-factor");
-  const zones = document.querySelectorAll(".icf-drop-zone");
+  const factors = Array.from(pool.querySelectorAll(".icf-source-factor"));
+  const zones = Array.from(document.querySelectorAll(".icf-drop-zone"));
+  const zoneHeaders = zones.map(z => z.querySelector("h4")).filter(Boolean);
+  const liveStatus = document.getElementById("icf-board-live-status");
+
+  // 暫態選取狀態只存在於閉包內（不寫進 state，遵守 plan/10 §4.2）
+  let selectedFactorEl = null;
+
+  const announce = (msg) => {
+    if (liveStatus) liveStatus.textContent = msg;
+  };
+
+  const clearSelection = () => {
+    if (selectedFactorEl) {
+      selectedFactorEl.classList.remove("selected-keyboard");
+      selectedFactorEl.setAttribute("aria-selected", "false");
+      selectedFactorEl = null;
+    }
+  };
+
+  bindRovingNavigation(factors, "vertical");
+  bindRovingNavigation(zoneHeaders, "horizontal");
 
   factors.forEach(factor => {
     factor.addEventListener("dragstart", (e) => {
+      clearSelection();
       e.dataTransfer.setData("text/plain", factor.id);
     });
 
-    // Mobile fallback click-to-select
+    // 統一選取 → 放入模型（鍵盤 Enter/Space 與滑鼠／觸控點選共用，已移除原生 prompt()）
     factor.addEventListener("click", () => {
-      const activeZone = document.querySelector(".icf-drop-zone.dragover");
-      if (activeZone) {
-        moveFactorToZone(factor, activeZone);
-      } else {
-        // Find first empty zone or ask user
-        const targetZone = prompt("請輸入你要分類到的區域（1:健康, 2:身體功能, 3:活動, 4:參與, 5:環境, 6:個人）");
-        const zonesList = ["health_condition", "body_functions", "activities", "participation", "environmental_factors", "personal_factors"];
-        const matchedType = zonesList[parseInt(targetZone) - 1];
-        if (matchedType) {
-          const matchingZone = document.getElementById(`icf-zone-${matchedType}`);
-          moveFactorToZone(factor, matchingZone);
-        }
+      if (selectedFactorEl === factor) {
+        clearSelection();
+        announce("已取消選取因子。");
+        return;
+      }
+      clearSelection();
+      selectedFactorEl = factor;
+      factor.classList.add("selected-keyboard");
+      factor.setAttribute("aria-selected", "true");
+      announce(`已選取「${factor.getAttribute("data-text")}」，請按方向鍵選擇右側 ICF 維度並按 Enter 放入，或按 Escape 取消。`);
+      if (zoneHeaders[0]) {
+        zoneHeaders.forEach((h, i) => h.setAttribute("tabindex", i === 0 ? "0" : "-1"));
+        zoneHeaders[0].focus();
+      }
+    });
+
+    factor.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && selectedFactorEl) {
+        e.preventDefault();
+        clearSelection();
+        announce("已取消選取。");
       }
     });
   });
 
   zones.forEach(zone => {
+    const header = zone.querySelector("h4");
+    const zoneLabel = zone.getAttribute("data-zone-label") || zone.getAttribute("data-zone");
+
+    const placeSelected = () => {
+      if (!selectedFactorEl) return;
+      const placedFactor = selectedFactorEl;
+      clearSelection();
+      moveFactorToZone(placedFactor, zone);
+      announce(`已將「${placedFactor.getAttribute("data-text")}」放入「${zoneLabel}」。`);
+
+      // 焦點回到下一個未分類因子，或池空時移至提交鈕
+      const remaining = factors.filter(f => f.style.display !== "none");
+      if (remaining.length > 0) {
+        remaining.forEach((f, i) => f.setAttribute("tabindex", i === 0 ? "0" : "-1"));
+        remaining[0].focus();
+      } else {
+        const submitBtn = document.getElementById("icf-submit-analysis-btn");
+        if (submitBtn) submitBtn.focus();
+      }
+    };
+
+    if (header) {
+      header.addEventListener("click", placeSelected);
+      header.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && selectedFactorEl) {
+          e.preventDefault();
+          const prev = selectedFactorEl;
+          clearSelection();
+          announce("已取消選取，焦點返回原因子。");
+          prev.focus();
+        }
+      });
+    }
+
     zone.addEventListener("dragover", (e) => {
       e.preventDefault();
       zone.classList.add("dragover");
@@ -158,6 +227,7 @@ export function moveFactorToZone(factorEl, zoneEl) {
   const mountPoint = zoneEl.querySelector(".zone-mount-point");
   const text = factorEl.getAttribute("data-text");   // 個案資料 —— 下方進 innerHTML 前必須 escape
   const targetType = zoneEl.getAttribute("data-zone");
+  const zoneLabel = zoneEl.getAttribute("data-zone-label") || getICFName(targetType);
   const correctType = factorEl.getAttribute("data-type");
 
   const tag = document.createElement("div");
@@ -166,17 +236,20 @@ export function moveFactorToZone(factorEl, zoneEl) {
   tag.setAttribute("data-placed", targetType);
   tag.innerHTML = `
     <span>${escHtml(text)}</span>
-    <span class="remove-btn" title="移回特徵池"><i class="fa-solid fa-xmark"></i></span>
+    <span class="remove-btn" role="button" tabindex="0" data-activate title="移回特徵池" aria-label="將「${escHtml(text)}」移回特徵池"><i class="fa-solid fa-xmark" aria-hidden="true"></i></span>
   `;
 
   // Remove tag handler
   tag.querySelector(".remove-btn").addEventListener("click", () => {
     tag.remove();
     factorEl.style.display = "block"; // Restore to pool
+    updateZoneAccessibleName(zoneEl, zoneLabel);
+    factorEl.focus();
   });
 
   mountPoint.appendChild(tag);
   factorEl.style.display = "none"; // Hide in pool
+  updateZoneAccessibleName(zoneEl, zoneLabel);
 }
 
 export function evaluateICFMapping() {
@@ -230,15 +303,29 @@ export function evaluateICFMapping() {
   `;
 
   if (incorrectList.length === 0 && unplaced.length === 0) {
-    // Unlock ICF assessment expert achievement
-    checkAndUnlockAchievements("icf_expert");
+    // M12 / D26：寫入保險箱練習紀錄，再判定並解鎖「全人評估官」徽章
+    persistPracticeAttempt({
+      kind: "icf_sandbox",
+      itemId: (state.activeCase && state.activeCase.id) || "icf_board",
+      correct: true,
+      score: correctCount,
+      maxScore: totalPlaced
+    }).then(() => checkAndUnlockAchievements("icf_expert"));
 
+    const activeCaseName = escHtml((state.activeCase && state.activeCase.name) || "案主");
     evaluationHtml += `
       <p style="color:var(--accent-green); font-size:0.9rem; font-weight:600; line-height:1.6;">
-        【堪稱完美！】小組非常精準地辨識了阿強所有的 ICF 維度！這反映了同工極佳的全人評估眼界，能清晰將阿強中風疾病本身（身體功能損傷）與他想養家但面臨小巴環境抗拒（活動與社會參與障礙）完美區分開來。這為後續制定精準的職業復康計劃打下了無比堅實的基礎！
+        【堪稱完美！】你非常精準地辨識了「${activeCaseName}」的所有 ICF 維度，清晰區分健康狀況、身體功能結構、個人活動與社會參與、以及環境與個人因素，為後續制定職業復康計劃打下堅實基礎！
       </p>
     `;
   } else {
+    persistPracticeAttempt({
+      kind: "icf_sandbox",
+      itemId: (state.activeCase && state.activeCase.id) || "icf_board",
+      correct: false,
+      score: correctCount,
+      maxScore: totalPlaced + unplaced.length
+    });
     evaluationHtml += `
       <p style="font-size:0.88rem; color:var(--text-main); margin-bottom:12px;">分類反思指引：</p>
       <ul style="list-style:none; display:flex; flex-direction:column; gap:10px; font-size:0.82rem;">
@@ -251,7 +338,7 @@ export function evaluateICFMapping() {
         `).join("")}
         ${unplaced.map(item => `
           <li style="background:rgba(245,158,11,0.06); padding:8px 12px; border-radius:6px; border-left:3px solid var(--accent-amber);">
-            <strong>「${item.getAttribute("data-text")}」</strong> 未被分類放入，建議小組深入探討該因子對職業復康的實務影響。
+            <strong>「${escHtml(item.getAttribute("data-text"))}」</strong> 未被分類放入，建議小組深入探討該因子對職業復康的實務影響。
           </li>
         `).join("")}
       </ul>

@@ -3,7 +3,9 @@ import { generateCustomCase } from "../services/geminiService.js";
 import { escHtml, sanitizeImportedCase } from "../utils/sanitize.js";
 import { state, BUILTIN_CASE_IDS } from "../core/state.js";
 import { AudioSynth, triggerConfetti } from "../core/audioSynth.js";
-import { persistCustomCases } from "../core/vaultController.js";
+import { prefersReducedMotion } from "../core/a11y.js";
+import { getCaseRiskProfile } from "../core/riskProtocol.js";
+import { persistCustomCases, persistPracticeAttempt } from "../core/vaultController.js";
 import { checkAndUnlockAchievements } from "../core/achievements.js";
 import { startRoleplaySession } from "./roleplayView.js";
 import { startICFAssessment } from "./icfAssessmentView.js";
@@ -102,27 +104,30 @@ export function renderCaseCatalog(container) {
       </div>
       
       <!-- Primary Category Pills -->
-      <div class="dossier-filter-tabs" style="margin-top:8px;">
-        <div class="dossier-filter-badge active" data-filter="all" style="--accent-color: var(--accent-purple); --accent-rgb: 124, 58, 237">
-          <i class="fa-solid fa-box-archive"></i> ${state.locale === 'en' ? 'All Cases' : '全部個案'}
+      <div class="dossier-filter-tabs" role="group" aria-label="個案分類篩選" style="margin-top:8px;">
+        <div class="dossier-filter-badge active" role="button" tabindex="0" data-activate data-filter="all" style="--accent-color: var(--accent-purple); --accent-rgb: 124, 58, 237">
+          <i class="fa-solid fa-box-archive"></i> 全部個案
         </div>
-        <div class="dossier-filter-badge" data-filter="physical" style="--accent-color: var(--accent-green); --accent-rgb: 16, 185, 129">
-          <i class="fa-solid fa-wheelchair"></i> ${state.locale === 'en' ? 'Hemiplegia' : '肢體偏癱'}
+        <div class="dossier-filter-badge" role="button" tabindex="0" data-activate data-filter="risk" style="--accent-color: var(--accent-rose); --accent-rgb: 244, 63, 94">
+          <i class="fa-solid fa-shield-heart"></i> 風險披露演練
         </div>
-        <div class="dossier-filter-badge" data-filter="brain" style="--accent-color: var(--accent-rose); --accent-rgb: 244, 63, 94">
-          <i class="fa-solid fa-brain"></i> ${state.locale === 'en' ? 'Stroke' : '腦部中風'}
+        <div class="dossier-filter-badge" role="button" tabindex="0" data-activate data-filter="physical" style="--accent-color: var(--accent-green); --accent-rgb: 16, 185, 129">
+          <i class="fa-solid fa-wheelchair"></i> 肢體偏癱
         </div>
-        <div class="dossier-filter-badge" data-filter="mental" style="--accent-color: var(--accent-purple); --accent-rgb: 124, 58, 237">
-          <i class="fa-solid fa-hand-holding-heart"></i> ${state.locale === 'en' ? 'Mental Health' : '精神康復'}
+        <div class="dossier-filter-badge" role="button" tabindex="0" data-activate data-filter="brain" style="--accent-color: var(--accent-rose); --accent-rgb: 244, 63, 94">
+          <i class="fa-solid fa-brain"></i> 腦部中風
         </div>
-        <div class="dossier-filter-badge" data-filter="asd" style="--accent-color: var(--accent-purple); --accent-rgb: 124, 58, 237">
-          <i class="fa-solid fa-child-reaching"></i> ${state.locale === 'en' ? 'Autism & Dev' : '自閉與發展'}
+        <div class="dossier-filter-badge" role="button" tabindex="0" data-activate data-filter="mental" style="--accent-color: var(--accent-purple); --accent-rgb: 124, 58, 237">
+          <i class="fa-solid fa-hand-holding-heart"></i> 精神康復
         </div>
-        <div class="dossier-filter-badge" data-filter="chronic" style="--accent-color: var(--accent-amber); --accent-rgb: 245, 158, 11">
-          <i class="fa-solid fa-kit-medical"></i> ${state.locale === 'en' ? 'Chronic Pain' : '慢性痛症'}
+        <div class="dossier-filter-badge" role="button" tabindex="0" data-activate data-filter="asd" style="--accent-color: var(--accent-purple); --accent-rgb: 124, 58, 237">
+          <i class="fa-solid fa-child-reaching"></i> 自閉與發展
         </div>
-        <div class="dossier-filter-badge" data-filter="sensory" style="--accent-color: var(--accent-cyan); --accent-rgb: 6, 182, 212">
-          <i class="fa-solid fa-ear-deaf"></i> ${state.locale === 'en' ? 'Sensory Hearing' : '感官聽障'}
+        <div class="dossier-filter-badge" role="button" tabindex="0" data-activate data-filter="chronic" style="--accent-color: var(--accent-amber); --accent-rgb: 245, 158, 11">
+          <i class="fa-solid fa-kit-medical"></i> 慢性痛症
+        </div>
+        <div class="dossier-filter-badge" role="button" tabindex="0" data-activate data-filter="sensory" style="--accent-color: var(--accent-cyan); --accent-rgb: 6, 182, 212">
+          <i class="fa-solid fa-ear-deaf"></i> 感官聽障
         </div>
       </div>
     </div>
@@ -162,6 +167,7 @@ export function renderCaseCatalog(container) {
         if (selectedFilter === "asd" && !cat.includes("發展") && !cat.includes("自閉") && !condition.includes("自閉") && !condition.includes("asd")) return false;
         if (selectedFilter === "chronic" && !cat.includes("慢性") && !condition.includes("痛") && !condition.includes("慢性")) return false;
         if (selectedFilter === "sensory" && !cat.includes("感官") && !condition.includes("聽力") && !condition.includes("聽障") && !condition.includes("視障") && !condition.includes("視力")) return false;
+        if (selectedFilter === "risk" && !getCaseRiskProfile(c)) return false;
       }
       
       // 2. Filter by search text
@@ -237,6 +243,7 @@ export function renderCaseCatalog(container) {
     cardsGrid.innerHTML = filtered.map(c => {
       const themeClass = getCaseThemeClass(c);
       const isCustom = !BUILTIN_CASE_IDS.has(c.id);
+      const riskProfile = getCaseRiskProfile(c);
       
       return `
         <div class="dossier-card ${themeClass}" style="transform-style: preserve-3d;">
@@ -246,6 +253,7 @@ export function renderCaseCatalog(container) {
               <div class="dossier-avatar-container">${escHtml(c.avatar || "👤")}</div>
               <span class="dossier-badge-glow">${escHtml(c.age)}歲 / ${escHtml(c.gender)}</span>
             </div>
+            ${riskProfile ? `<div style="margin:6px 0 4px 0;"><span class="risk-disclosure-badge"><i class="fa-solid fa-triangle-exclamation"></i> 含風險披露演練：${escHtml(riskProfile.label)}</span></div>` : ""}
             
             <h3 class="dossier-title">${escHtml(c.name)}</h3>
             <p class="dossier-diag"><i class="fa-solid fa-dna"></i> 診斷：${escHtml(c.health_condition)}</p>
@@ -391,6 +399,10 @@ export function renderCaseCatalog(container) {
 export function runDecryptionAnimation(elementId, finalStr, delayMs = 12) {
   const el = document.getElementById(elementId);
   if (!el) return Promise.resolve();
+  if (prefersReducedMotion()) {
+    el.textContent = finalStr;
+    return Promise.resolve();
+  }
   
   const chars = "XYZ019864275$%&#@§*+=?[]{}<>";
   const len = finalStr.length;
@@ -469,8 +481,8 @@ export function renderCaseGenerator(container) {
             <div class="synthesis-group">
               <label><i class="fa-solid fa-dna"></i> 1. 疾病與障礙基因插槽 (Disability Chip)</label>
               
-              <div class="gene-slots-grid">
-                <div class="gene-slot-card active" data-value="肢體傷殘 (如肢體偏癱或脊髓損傷)">
+              <div class="gene-slots-grid" role="radiogroup" aria-label="傷殘與疾病類別選擇">
+                <div class="gene-slot-card active" role="radio" aria-checked="true" tabindex="0" data-activate data-value="肢體傷殘 (如肢體偏癱或脊髓損傷)">
                   <i class="fa-solid fa-wheelchair"></i>
                   <div>
                     <div class="gene-slot-title">肢體傷殘</div>
@@ -478,7 +490,7 @@ export function renderCaseGenerator(container) {
                   </div>
                 </div>
 
-                <div class="gene-slot-card" data-value="腦部損傷康復 (如中風、創傷性腦受損)">
+                <div class="gene-slot-card" role="radio" aria-checked="false" tabindex="0" data-activate data-value="腦部損傷康復 (如中風、創傷性腦受損)">
                   <i class="fa-solid fa-brain"></i>
                   <div>
                     <div class="gene-slot-title">中風腦損</div>
@@ -486,7 +498,7 @@ export function renderCaseGenerator(container) {
                   </div>
                 </div>
 
-                <div class="gene-slot-card" data-value="精神康復 (如重度抑鬱、精神分裂康復者)">
+                <div class="gene-slot-card" role="radio" aria-checked="false" tabindex="0" data-activate data-value="精神康復 (如重度抑鬱、精神分裂康復者)">
                   <i class="fa-solid fa-hand-holding-heart"></i>
                   <div>
                     <div class="gene-slot-title">精神康復</div>
@@ -494,7 +506,7 @@ export function renderCaseGenerator(container) {
                   </div>
                 </div>
 
-                <div class="gene-slot-card" data-value="神經發展障礙 (如自閉症 ASD、過動症 ADHD)">
+                <div class="gene-slot-card" role="radio" aria-checked="false" tabindex="0" data-activate data-value="神經發展障礙 (如自閉症 ASD、過動症 ADHD)">
                   <i class="fa-solid fa-child-reaching"></i>
                   <div>
                     <div class="gene-slot-title">自閉譜系</div>
@@ -502,7 +514,7 @@ export function renderCaseGenerator(container) {
                   </div>
                 </div>
 
-                <div class="gene-slot-card" data-value="慢性疾病 (如慢性疼痛、糖尿病或心臟病)">
+                <div class="gene-slot-card" role="radio" aria-checked="false" tabindex="0" data-activate data-value="慢性疾病 (如慢性疼痛、糖尿病或心臟病)">
                   <i class="fa-solid fa-kit-medical"></i>
                   <div>
                     <div class="gene-slot-title">慢性疾病</div>
@@ -510,7 +522,7 @@ export function renderCaseGenerator(container) {
                   </div>
                 </div>
 
-                <div class="gene-slot-card" data-value="感官障礙 (如聽力損失、視力受損)">
+                <div class="gene-slot-card" role="radio" aria-checked="false" tabindex="0" data-activate data-value="感官障礙 (如聽力損失、視力受損)">
                   <i class="fa-solid fa-ear-deaf"></i>
                   <div>
                     <div class="gene-slot-title">感官障礙</div>
@@ -691,6 +703,7 @@ export function renderCaseGenerator(container) {
       // ADR-0005：寫入 IndexedDB 保險箱（自定義個案判定改用 BUILTIN_CASE_IDS，
       // 舊版硬編碼 case_01~04 會把三個較新的內建個案誤存為自定義個案並造成重複顯示）。
       await persistCustomCases();
+      await persistPracticeAttempt({ kind: "case_created", itemId: decodedData.id, correct: true, score: 1, maxScore: 1 });
       
       checkAndUnlockAchievements("case_creator");
       // 據實告知白名單丟棄了什麼。只數頂層欄位不夠 —— 劇本回合被丟時
@@ -907,6 +920,7 @@ export function renderCaseGenerator(container) {
                 state.cases.unshift(geminiResult);
               }
               await persistCustomCases(); // ADR-0005
+              await persistPracticeAttempt({ kind: "case_created", itemId: geminiResult.id, correct: true, score: 1, maxScore: 1 });
               checkAndUnlockAchievements("case_creator");
 
               alert(`🎉 個案「${geminiResult.name}」已順利寫入大廳首位！`);
@@ -924,6 +938,7 @@ export function renderCaseGenerator(container) {
                 state.cases.unshift(geminiResult);
               }
               await persistCustomCases(); // ADR-0005
+              await persistPracticeAttempt({ kind: "case_created", itemId: geminiResult.id, correct: true, score: 1, maxScore: 1 });
               checkAndUnlockAchievements("case_creator");
               
               // Direct roleplay enter

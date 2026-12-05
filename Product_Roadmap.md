@@ -98,7 +98,7 @@ After completing a counseling session, counselors receive a 5-dimension clinical
 *Traces to PRD: USER JOURNEY Step 4（drafts safe from accidental loss）; SUCCESS（「stopped by a warning」）; HARD CONSTRAINTS (Data Ownership & Durability —— 「the interface must never claim a draft is saved or backed up when it is not」; Degradation Honesty)*  
 *Plan*: [`plan/08-interview-never-vanishes.md`](plan/08-interview-never-vanishes.md) — 已批准 2026-08-30
 
-**已交付**：關分頁與重新整理由 `beforeunload` 攔截；應用內離開由 `switchView()` 單一位置守衛（側欄高亮改為等回報成功才移動）；筆記區的綠色「已安全備份」連同整套假的同步動畫刪除，改為恆真的「草稿只存在於此分頁 · 面談結束後才寫入保險箱」。`db.js` 每一個等待都有界，補上 `onblocked`、`onabort`、`onversionchange`、`onclose`。開機一定結束：立即顯示載入狀態，2.5 秒說明回應較慢，8 秒落入具名降級並附「重試連線」。**PRD SUCCESS 條款至此可完整走通。**
+**已交付**：關分頁與重新整理由 `beforeunload` 攔截；應用內離開由 `switchView()` 單一位置守衛（側欄高亮改為等回報成功才移動）；筆記區的綠色「已安全備份」連同整套假的同步動畫刪除，改為恆真的「草稿只存在於此分頁 · 面談結束後才寫入保險箱」。`db.js` 每一個等待都有界，補上 `onblocked`、`onabort`、`onversionchange`、`onclose`。開機一定結束：立即顯示載入狀態，2.5 秒說明回應較慢，8 秒落入具名降級並附「重試連線」。（*更正：M8 補齊了 `beforeunload` 守衛，完整 PRD v4 SUCCESS 條款尚含鍵盤完成練習，由 Milestone 10 補齊。*）
 
 **建置期間的重要修正**：評估報告生成失敗時，舊版是**程式自己把整場面談丟掉**（alert 後 `switchView("arena")`）。根因是「正在評估」畫面直接覆寫面談房間的 DOM，失敗後無路可退。改為非破壞性覆蓋層 —— 實測失敗後逐字對話、SOAP、督導提示逐字不變，再按一次「結束會話」即可正常完成。
 
@@ -165,23 +165,67 @@ After completing a counseling session, counselors receive a 5-dimension clinical
 
 ---
 
-## ✅ PRD v4 已批准（2026-08-29 05:53 HKT）—— 以下能力已可排入，待路線圖重排
+### Milestone 10: 不靠滑鼠也能走完全程 [Completed ✅]
+**帶來的價值**：  
+同工僅靠鍵盤（無需滑鼠或拖放）即可完成從側欄導覽、理論分頁／閃卡／MI OARS 闖關、ICF 生物心理社會沙盒分類、個案篩選進入面談室、撰寫 SOAP／ICF 日誌，到分析頁查閱面談詳情彈窗的完整學習旅程；同時全面尊重作業系統的「減少動態」偏好，不再對動態敏感或使用螢幕閱讀器的同工造成阻礙。
+*Traces to PRD: SUCCESS, HARD CONSTRAINTS (Everyone Can Operate It — D24)*  
+*Plan*: [`plan/10-keyboard-only-journey.md`](plan/10-keyboard-only-journey.md)
 
-以下來自 2026-08-28／29 的四份專家審查（輔導員、督導與教師、自學系統、介面設計）。它們此前因 `PRD.md` v3 未描述而不得寫成里程碑；**PRD v4 已將其全部納入產品意圖**，閘門已開。`ARCHITECTURE.md` §7 的 D24–D31 記錄了它們與程式碼的實際距離。
+**已交付（2026-12-05）**：
+- 新增無障礙執行期模組 `src/core/a11y.js`：`prefersReducedMotion()`、`initA11yRuntime()`（單一委派 `[data-activate]` 鍵盤啟用與 `MutationObserver` 自動為裝飾性 FontAwesome 圖示補上 `aria-hidden="true"`）、`bindRovingNavigation()`、`updateZoneAccessibleName()`、`enhanceModalDialog()`（焦點鎖定、Escape 關閉、還原觸發點焦點）。
+- `index.html` 加入 `.skip-link`（跳至 `#content-view-mount`，`tabindex="-1"`）、全部 6 個 `.nav-item` 補上 `href="#..."` 與動態 `aria-current="page"`、圖示按鈕補齊 `aria-label`。
+- `index.css` 修正 `.popup-overlay` 隱藏時被 Tab 誤入之焦點陷阱（`visibility: hidden`／`.show { visibility: visible }`）、加入全站 `:focus-visible` 焦點外框與 `@media (prefers-reduced-motion: reduce)`；`audioSynth.js` 彩帶與 `arenaView.js` 基因解碼動畫均受 `prefersReducedMotion()` 守衛。
+- `icfAssessmentView.js` 與 `theoryView.js` 移除原生 `window.prompt()`，全面改為統一的「選取 → 放入」鍵盤／點擊／拖放共用模型（`role="listbox"`、`role="option"`、roving tabindex、維度 `<h4>` `role="button"`、Escape 取消與 `role="status"` 即時語音播報）。
+- **未驗證（誠實記錄）**：實機瀏覽器鍵盤全程走查與 macOS VoiceOver 朗讀驗收仍待擁有者於瀏覽器端執行。
 
-**尚未排入里程碑序列** —— 需要一次路線圖重排並經擁有者批准，才能決定它們與現有 M8／M9 的先後（M7 已於 2026-08-29 完成）：
+---
 
-| 待決能力 | 提出者 |
-| :--- | :--- |
-| **風險與危機情境**（自殺意念、虐待披露、急性精神症狀）與轉介指引 —— 目前學員可完成全部模組、拿齊徽章，卻從未練習過一次風險評估 | 督導 |
-| **可及性基線**（ARIA 標註、ICF 沙盒的鍵盤操作路徑、減少動態偏好）—— 目前 ICF 模組對鍵盤使用者不可用 | 督導、介面、自學系統 |
-| **學習者模型與逐題作答記錄**（錯題重現、弱項標示）—— 目前系統對學習者的認知只有 9 個布林值，逐題作答記錄為 0。**Milestone 7 因此無法把徽章完全交由保險箱推導**（D21 餘下部分卡在這裡），優先度相應提高 | 自學系統、學習者 |
-| **督導提示保存並納入匯出** —— 目前 `coachHint` 不寫入紀錄，真人督導無法審閱 AI 對學員說過什麼 | 督導 |
-| **教材作者流程**（教材抽離為資料檔，培訓師可自行擴充） | 自學系統 |
-| ~~**AI 督導的定位聲明**（練習輔助，非督導意見）~~ —— **已由 Milestone 7 交付**：五個出現分數或督導建議的位置（含匯出報告）都聲明這是練習回饋、臨床判斷屬於真人督導 | 督導 |
-| **案主反應加入不確定性** —— 目前「技巧進 → 順從出」是確定性規則，會教出錯誤預期 | 督導 |
-| **介面語言選項的處置** —— EN／简中 承諾了不存在的教材翻譯 | 自學系統 |
-| ~~**Phase 13 督導干預功能補寫入 PRD**~~ —— **已由 v4 解決**，寫入使用者流程第 3 步 | 先前審計 |
-| **移除英文與简中語系選項** —— v4 將本地化臨床內容列為不做，故 170 處語系分支需收斂（新增項，非審查提出） | PRD v4 |
+### Milestone 11: 督導可審閱、危機有預演、案主說真話 [Completed ✅]
+**帶來的價值**：  
+1. **督導可審閱（D27）**：AI 督導在每一回合給同工的微提示現在會持久化保存並逐回合隨附於匯出的 Markdown 臨床督導報告及歷史詳情彈窗中，真人臨床督導能完整覆核 AI 說過的話。
+2. **高風險臨床披露演練（D25）**：同工不再能在零風險演練下拿齊所有徽章。個案庫新增兩宗貼合香港復康實務的高風險標註個案（自殺意念披露、家庭暴力／照顧者經濟與肢體虐待披露），進場前即有清楚標示，面談室內全程（及偵測到風險關鍵語句時動態）呈現香港危機熱線與機構上報／轉介指引。
+3. **真實不確定性模擬（D28）**：移除「用對技巧必定軟化」的確定性獎懲提示詞，改為真實的人類慣性與矛盾期呈現，避免學員對臨床實務建立虛假預期。
+*Traces to PRD: HARD CONSTRAINTS (Risk Is Practised, Never Improvised; Supervisor Auditability; Honest Simulation — D25/D27/D28)*
 
-**設計系統重整**（45 種字級收斂、806 處行內樣式抽取、淺色主題補齊、載入與空狀態設計、命名回到臨床語域）不改變任何產品承諾，屬內部工程，**不列為里程碑**，隨每個里程碑順帶處理當期觸及的畫面。
+**已交付（2026-12-05）**：
+- 新增 `src/core/riskProtocol.js`（香港危機聯絡熱線 `HK_CRISIS_CONTACTS`、預設五步危機處置指引、`detectRiskInText()` 粵語高危語句偵測、`getCaseRiskProfile()`、`renderRiskEscalationPanelHTML()`）。
+- `src/content/cases.json` 新增 `case_08_suicide_risk` 與 `case_09_domestic_abuse`（含完整 `risk_profile`、ICF 因子與離線示範劇本）；`arenaView.js` 加入入場前 `.risk-disclosure-badge` 與「高風險披露」篩選膠囊；`roleplayView.js` 支援入場即掛載與對話中動態觸發 `role="alert"` 危機處置指引面板。
+- `roleplayView.js` 將每回合 `coachHint` 寫入 `session.history`；`analyticsView.js` 與 `src/utils/exportReport.js`（`buildSessionReportMarkdown()`）逐回合呈現當時 AI 督導提示。
+- `geminiService.js` 改寫 Role A 系統指令落實 Honest Simulation 並補上高風險情境指引；`sanitizeImportedCase()` 白名單保留匯入個案之 `risk_profile`。
+- **未驗證（誠實記錄）**：真實 Gemini API 金鑰下的多輪高風險對話自然度與非確定性行為仍待擁有者實測驗收。
+
+---
+
+### Milestone 12: 逐題練習記憶、徽章完全查證與教材資料化 [Completed ✅]
+**帶來的價值**：  
+系統不再對學習者只記得幾個布林值：每一次 MI OARS 作答、ICF 沙盒通關與個案合成都會存入 IndexedDB v2 保險箱，答錯的題目會自動進入「錯題強化模式」重練直到掌握；六枚徽章全部由保險箱可查證紀錄推導（完成 D21 閉環）；所有教學個案、理論卡片、OARS 題庫（含改變階段標籤 D23）與小組研討題抽離為獨立 JSON 資料檔，培訓主管無須改動程式碼即可擴充教材。同時移除不實或超範圍的介面雜訊（破損的 EN／简中語系鈕、激勵語錄輪播、寫死的 68% 假小組投票）。
+*Traces to PRD: HARD CONSTRAINTS (Item-Level Practice Record, Teaching Material Is Data, No Claim Without Evidence, Scope Discipline — D21/D22/D23/D26/D29)*
+
+**已交付（2026-12-05）**：
+- `src/utils/db.js` 升級至 `DB_VERSION = 2`（新增 `practice_attempts` object store）與 `BACKUP_VERSION = "2.2.0"`（向後相容還原 v2.0／v2.1 備份）；`src/utils/sanitize.js` 新增 `sanitizePracticeAttempt()`；`vaultController.js` 新增 `persistPracticeAttempt()` 並於開機／降級模式同步水合。
+- `src/core/record.js` 新增 `computePracticeSummary()` 追蹤 `wrongItemIds` 與練習紀錄，升級 `evaluateAchievement()` 令六枚徽章全部可由保險箱查證（兼顧升級前舊保險箱不誤收既有徽章）。
+- `src/views/theoryView.js` 逐題寫入 MI OARS 作答、顯示改變階段標籤（D23）並提供 **「錯題強化模式」**；`icfAssessmentView.js` 與 `arenaView.js` 寫入對應練習／建案紀錄。
+- 教材全面資料化：`src/content/{cases,theory,coLearning,meta}.json` 取代舊版 961 行硬編碼 `mockData.js`；`settingsView.js` 新增 **「培訓主管教材管理」** JSON 範本匯出與批次個案包匯入卡片，並在保險箱統計列顯示練習紀錄筆數。
+- 收斂 D22 項目：移除 `index.html` 的 EN／简中語系按鈕並鎖定 `zh-HK`、移除 `dashboardView.js` 激勵語錄輪播、移除 `coLearningView.js` 寫死的 68% 假小組投票百分比。
+- **驗證狀態**：34/34 自動化單元／安全／架構測試通過、`npm run build`（Vite）通過；實機 IndexedDB v1→v2 跨版本雙分頁升級驗證仍待瀏覽器實測。
+
+---
+
+## ✅ PRD v4 條款交付對照（2026-12-05 更新）
+
+PRD v4（2026-08-29 批准）新增之全部能力均已於 Milestones 7–12 完成程式實作並納入試劑回歸測試：
+
+| PRD v4 能力 | 交付里程碑 | 狀態 |
+| :--- | :--- | :--- |
+| **AI 督導定位聲明 & 無證據不宣稱**（D30） | Milestone 7 | ✅ 已交付 |
+| **面談防誤關與開機可靠性**（D32–D34） | Milestone 8 | ✅ 已交付 |
+| **渲染層逃逸、匯入白名單與每日用量上限**（D13/D16/D31） | Milestone 9 + P0 補強 | ✅ 已交付 |
+| **可及性基線（鍵盤全流程、無拖放依賴、減少動態）**（D24） | Milestone 10 | ✅ 已交付（待實機 VoiceOver 驗收） |
+| **高風險危機披露演練與香港轉介指引**（D25） | Milestone 11 | ✅ 已交付（待真金鑰實測） |
+| **督導提示逐回合保存並納入匯出**（D27） | Milestone 11 | ✅ 已交付 |
+| **案主反應真實不確定性（Honest Simulation）**（D28） | Milestone 11 | ✅ 已交付（待真金鑰實測） |
+| **逐題作答記錄、錯題重練與六枚徽章完全查證**（D26/D21） | Milestone 12 | ✅ 已交付 |
+| **教材抽離為可編輯 JSON 資料檔與主管匯入工具**（D29/D23） | Milestone 12 | ✅ 已交付 |
+| **移除未翻譯語系鈕、激勵語錄與假小組投票**（D22） | Milestone 12 | ✅ 已交付 |
+
+**設計系統重整**（45 種字級收斂、806 處行內樣式抽取、淺色主題全面補齊、命名回到臨床語域）屬後續內部工程（Phase 2），不改變產品承諾。

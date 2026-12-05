@@ -1,7 +1,7 @@
 // RehabCounselor AI - Vault Hydration, Persistence & Backup Controller (ADR-0005 / M8 / M9)
 import { MOCK_CASES } from "../data/mockData.js";
 import { RehabCounselorDB, classifyVaultError } from "../utils/db.js";
-import { sanitizeUserName } from "../utils/sanitize.js";
+import { sanitizeUserName, sanitizePracticeAttempt, safeWriteStorage } from "../utils/sanitize.js";
 import { state, BUILTIN_CASE_IDS, normalizeTheoryProgress, updateStaticUIStrings, updateApiBadge } from "./state.js";
 import { AudioSynth } from "./audioSynth.js";
 
@@ -26,6 +26,34 @@ export async function persistCustomCases() {
     }
   } catch (e) {
     console.error("[Vault] 自定義個案寫入 IndexedDB 失敗：", e);
+  }
+}
+
+/**
+ * Milestone 12 / D26：把逐題練習紀錄寫入保險箱（先寫入，成功才收進記憶體，遵守 ADR-0009）。
+ */
+export async function persistPracticeAttempt(rawAttempt) {
+  const attempt = sanitizePracticeAttempt({
+    id: `attempt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: new Date().toISOString(),
+    ...rawAttempt
+  });
+  if (!attempt) return { ok: false, reason: "練習紀錄格式無效" };
+
+  if (state.vaultMode === "localstorage-fallback") {
+    const candidate = [...state.practiceAttempts, attempt];
+    const ok = safeWriteStorage("rehab_practice_attempts", JSON.stringify(candidate));
+    if (ok) state.practiceAttempts = candidate;
+    return { ok, reason: ok ? null : "本機降級儲存寫入失敗" };
+  }
+
+  try {
+    const ok = await RehabCounselorDB.savePracticeAttempt(attempt);
+    if (ok) state.practiceAttempts.push(attempt);
+    return { ok, reason: ok ? null : "保險箱拒絕寫入練習紀錄" };
+  } catch (err) {
+    console.warn("[Vault] 寫入練習紀錄失敗：", err);
+    return { ok: false, reason: (err && err.message) || String(err) };
   }
 }
 
@@ -103,7 +131,13 @@ export function hydrateFromLocalStorageFallback(reason) {
       state.cases = [...c.filter(x => x && !BUILTIN_CASE_IDS.has(x.id)), ...MOCK_CASES];
     }
   } catch (e) {
-    /* 保持 state.cases 為內建個案 */
+    // 忽略異常自定義個案資料，沿用內建個案庫
+  }
+  try {
+    const p = JSON.parse(localStorage.getItem("rehab_practice_attempts") || "[]");
+    state.practiceAttempts = Array.isArray(p) ? p.map(sanitizePracticeAttempt).filter(Boolean) : [];
+  } catch (e) {
+    state.practiceAttempts = [];
   }
 }
 
@@ -139,12 +173,14 @@ export async function hydrateVault() {
   }
 
   try {
-    const [sessions, customCases] = await Promise.all([
+    const [sessions, customCases, practiceAttempts] = await Promise.all([
       RehabCounselorDB.getAllSessions(),
-      RehabCounselorDB.getAllCustomCases()
+      RehabCounselorDB.getAllCustomCases(),
+      RehabCounselorDB.getAllPracticeAttempts()
     ]);
     state.historySessions = sessions;
     state.cases = [...customCases.filter(c => c && !BUILTIN_CASE_IDS.has(c.id)), ...MOCK_CASES];
+    state.practiceAttempts = Array.isArray(practiceAttempts) ? practiceAttempts : [];
     state.vaultMode = "indexeddb";
     state.vaultDegradedReason = null;
   } catch (e) {
@@ -219,7 +255,8 @@ export function refreshStateFromLocalStorage() {
   // 還原備份後可能寫回殘缺形狀（舊備份含 theoryProgress: {}），故同樣正規化。
   state.theoryProgress = normalizeTheoryProgress(readJSON("rehab_theory_progress", null));
 
-  state.locale = localStorage.getItem("rehab_locale") || "zh-HK";
+  // Milestone 12 / D22：單一語言（香港繁體中文 zh-HK），還原舊備份時不切回未翻譯語系
+  state.locale = "zh-HK";
   state.selectedModel = localStorage.getItem("rehab_selected_model") || "gemini-2.5-flash";
   state.ttsEngine = localStorage.getItem("rehab_tts_engine") || "system";
   state.selectedVoiceName = localStorage.getItem("rehab_selected_voice") || "";
@@ -236,7 +273,7 @@ export async function downloadVaultBackup() {
   try {
     const json = state.vaultMode === "indexeddb"
       ? await RehabCounselorDB.exportFullBackupJSON()
-      : RehabCounselorDB.buildBackupJSON(state.historySessions, getCustomCases());
+      : RehabCounselorDB.buildBackupJSON(state.historySessions, getCustomCases(), state.practiceAttempts);
 
     const blob = new Blob([json], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -284,7 +321,7 @@ export async function restoreVaultBackup(file) {
     updateStaticUIStrings();
     updateApiBadge();
     AudioSynth.playSuccess();
-    alert(`✅ 還原成功：${result.sessions} 場面談紀錄、${result.customCases} 個自定義個案已寫回保險箱。`);
+    alert(`✅ 還原成功：${result.sessions} 場面談紀錄、${result.customCases} 個自定義個案、${result.practiceAttempts || 0} 筆練習紀錄已寫回保險箱。`);
     return true;
   } catch (e) {
     console.error("[Vault] 還原失敗：", e);

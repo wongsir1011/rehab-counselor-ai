@@ -3,7 +3,7 @@
 ## Project Overview
 An offline-capable, local-first Single Page Application for clinical rehabilitation counseling simulation and training, integrating ACT, MI, and ICF clinical models in a Hong Kong Cantonese / Traditional Chinese context.
 
-- **Architecture**: Modular Vanilla ES Modules (21 acyclic modules under `src/`) + CSS3 Glassmorphism + lightweight **Vite** static bundler (zero UI frameworks, zero backend).
+- **Architecture**: Modular Vanilla ES Modules (23 acyclic JS modules + 4 editable JSON content files under `src/`) + CSS3 Glassmorphism + lightweight **Vite** static bundler (zero UI frameworks, zero backend).
 - **AI**: Google Gemini (structured `responseSchema` output via `geminiService.js`); speech via Web Speech API + MiniMax Neural Cantonese TTS.
 - **Repository**: https://github.com/wongsir1011/rehab-counselor-ai (**public**, verified 2026-10-01)
 - **Deployment**: Vercel, production branch `main` → https://rehab-counselor-ai.vercel.app/
@@ -12,7 +12,7 @@ An offline-capable, local-first Single Page Application for clinical rehabilitat
 
 **1. Asset hashing is handled automatically by Vite.** Production builds (`npm run build`) emit content-hashed bundles into `dist/assets/`, replacing the legacy manual `?v=` query stamps. Do not re-introduce manual `?v=` import stamps.
 
-**2. `src/` is now the live modular codebase.** All 21 application modules live under `src/` (`src/main.js`, `src/core/*`, `src/views/*`, `src/services/geminiService.js`, `src/data/mockData.js`, `src/utils/*`) with a strict acyclic dependency graph (verified by `tests/record_and_architecture.test.mjs`). The legacy root monolith (`app.js`, `geminiService.js`, `mockData.js`) has been removed.
+**2. `src/` is now the live modular codebase.** All 23 JS modules and 4 JSON teaching-data files live under `src/` (`src/main.js`, `src/core/*`, `src/views/*`, `src/services/geminiService.js`, `src/data/mockData.js`, `src/content/*.json`, `src/utils/*`) with a strict acyclic dependency graph (verified by `tests/record_and_architecture.test.mjs`). The legacy root monolith (`app.js`, `geminiService.js`, `mockData.js`) has been removed.
 
 **3. The SSOT living docs must be updated with the code.** Authority is split four ways per [ADR-0006](adr/0006-four-pillar-ssot-documentation.md): this file governs agent behaviour, `PRD.md` governs product intent, the code — **described by** `ARCHITECTURE.md` — governs actual behaviour, and `CHANGELOG.md` governs history. A code change without the matching doc update is an incomplete change.
 
@@ -30,13 +30,14 @@ It still deliberately **omits motivational quotes** — interface garnish is not
 | `index.html` | App shell, CDN links, DOM mount points; boots `./src/main.js` and `./index.css` |
 | `index.css` | Design system, themes, animations (~90KB) |
 | `src/main.js` | Thin entrypoint wiring the 6 views into `router.js` and booting `initApp()` |
-| `src/core/*` | Reactive state, pure record derivation (`record.js`), router, vault controller, speech engine, audio synth, achievements |
+| `src/core/*` | Reactive state, pure record & practice derivation (`record.js`), router, vault controller, accessibility runtime (`a11y.js`), clinical risk protocol (`riskProtocol.js`), speech engine, audio synth, achievements |
 | `src/views/*` | 8 view modules (`dashboardView`, `theoryView`, `arenaView`, `roleplayView`, `icfAssessmentView`, `coLearningView`, `analyticsView`, `settingsView`) |
-| `src/services/geminiService.js` | AI gateway; prompt engineering, `responseSchema` parsing, daily usage cap |
-| `src/data/mockData.js` | Clinical ontologies (ACT/MI/ICF), 7 preset cases, `zh-HK` translations |
-| `src/utils/db.js` | `RehabCounselorDB` — IndexedDB vault, migration, atomic JSON backup/restore |
-| `src/utils/sanitize.js` | Shared XSS escaping, case/session/report allow-list sanitizers, safe localStorage helpers |
-| `src/utils/exportReport.js` | Markdown supervision report exporter |
+| `src/services/geminiService.js` | AI gateway; Honest Simulation & risk prompts, `responseSchema` parsing, daily usage cap |
+| `src/data/mockData.js` | Thin JSON data loader importing `src/content/*.json` |
+| `src/content/*.json` | Editable teaching material (`cases.json` incl. 2 HK risk cases, `theory.json` with MI stage labels, `coLearning.json`, `meta.json`) |
+| `src/utils/db.js` | `RehabCounselorDB` (`DB_VERSION = 2`) — IndexedDB vault (`sessions`, `custom_cases`, `practice_attempts`, `app_meta`), migration, atomic JSON backup/restore v2.2.0 |
+| `src/utils/sanitize.js` | Shared XSS escaping, case/session/report/practice-attempt allow-list sanitizers, safe localStorage helpers |
+| `src/utils/exportReport.js` | Markdown supervision report exporter embedding turn-by-turn `coachHint` |
 | `vercel.json` | Vite deployment config & strict HTTP security headers (CSP `script-src 'self'`, `connect-src` allow-list) |
 | `tests/*.test.mjs` | Zero-dependency Node unit, security & DAG architecture tests (`npm test`) |
 | `vite.config.js` / `package.json` | Lightweight Vite bundler & npm scripts (`dev`, `build`, `test`, `check`) |
@@ -64,7 +65,7 @@ Local dev server (Vite HMR):
 npm run dev
 ```
 
-Full verification gate (syntax + asset resolution + 20 unit/security/DAG tests + production build):
+Full verification gate (syntax + asset resolution + 34 unit/security/DAG/PRD-v4 tests + production build):
 ```bash
 npm run check && npm run build
 ```

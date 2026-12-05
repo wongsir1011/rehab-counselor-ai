@@ -9,6 +9,7 @@ import { persistCompletedSession, writeSessionToVault } from "../core/vaultContr
 import { checkAndUnlockAchievements } from "../core/achievements.js";
 import { speakCantonese, stopRecording, initVoiceRecognition } from "../core/speechEngine.js";
 import { switchView, discardActiveInterview } from "../core/router.js";
+import { getCaseRiskProfile, detectRiskInText, renderRiskEscalationPanelHTML } from "../core/riskProtocol.js";
 
 export function renderOfflineScriptUnavailable(selectedCase) {
   state.activeView = "roleplay";
@@ -130,16 +131,19 @@ export function startRoleplaySession(selectedCase) {
           `;
         })()}
 
+        <!-- M11 / D25: 機構危機處置與轉介指引掛載點（風險個案進入即顯示，其餘個案偵測到風險披露時即時彈出） -->
+        <div id="rp-risk-escalation-mount">${renderRiskEscalationPanelHTML(getCaseRiskProfile(selectedCase))}</div>
+
         <!-- Chat Container -->
         <div id="rp-interaction-viewport" style="flex:1 1 0%; min-height:0; display:flex; flex-direction:column; overflow:hidden;">
           <!-- Active chat feed -->
-          <div class="dialogue-history" id="rp-chat-history"></div>
+          <div class="dialogue-history" id="rp-chat-history" aria-live="polite" aria-label="模擬面談對話紀錄"></div>
         </div>
 
         <!-- Input Console (Phase 4 upgrade with STT) -->
         <div style="margin-top:16px; display:flex; flex-direction:column; gap:8px;">
           <div class="voice-input-container">
-            <button class="btn-voice-mic" id="rp-voice-mic-btn" title="🎙️ 點擊用語音對話 (廣東話)">
+            <button class="btn-voice-mic" id="rp-voice-mic-btn" title="🎙️ 點擊用語音對話 (廣東話)" aria-label="開始或停止廣東話語音輸入">
               <i class="fa-solid fa-microphone"></i>
             </button>
             <div class="voice-wave-hud" id="rp-voice-wave-hud">
@@ -165,8 +169,8 @@ export function startRoleplaySession(selectedCase) {
           </div>
 
           <div class="input-console" id="rp-input-console-bar">
-            <input type="text" id="rp-text-input" placeholder="輸入你想對案主說的話... 或點擊上方🎙️說話" />
-            <button class="btn btn-primary" id="rp-send-btn"><i class="fa-solid fa-paper-plane"></i></button>
+            <input type="text" id="rp-text-input" aria-label="輸入輔導員廣東話回應" placeholder="輸入你想對案主說的話... 或點擊上方🎙️說話" />
+            <button class="btn btn-primary" id="rp-send-btn" aria-label="送出輔導員回應"><i class="fa-solid fa-paper-plane"></i></button>
           </div>
         </div>
 
@@ -188,8 +192,8 @@ export function startRoleplaySession(selectedCase) {
               <i class="fa-solid fa-eye-slash"></i> <span id="rp-show-coach-hint-btn-text">${state.locale === "en" ? "Hide Supervisor Suggestion" : "隱藏督導建議回應"}</span>
             </button>
           </div>
-          <div id="rp-coach-feedback" style="font-size:0.82rem; color:var(--text-muted); line-height:1.5; background:var(--nested-bg-medium); padding:10px; border-radius:8px; border:1px dashed var(--card-border);">
-            ${state.locale === "en" ? "No supervisor analysis yet. It will appear here, already open, as soon as you speak to the client." : "尚未有督導分析。開始與案主對話後，督導提示會即時出現在此處，無需點擊。"}
+          <div id="rp-coach-feedback" role="status" aria-live="polite" style="font-size:0.82rem; color:var(--text-muted); line-height:1.5; background:var(--nested-bg-medium); padding:10px; border-radius:8px; border:1px dashed var(--card-border);">
+            尚未有督導分析。開始與案主對話後，督導提示會即時出現在此處，無需點擊。
           </div>
           ${practiceSupportNoticeHTML("margin:0;")}
         </div>
@@ -197,10 +201,10 @@ export function startRoleplaySession(selectedCase) {
         <!-- Case Notes Workspace -->
         <div class="glass-card" style="flex:1 1 0%; min-height:0; display:flex; flex-direction:column; gap:10px; overflow:hidden; padding:16px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div class="notes-tab-group" style="padding:2px; border-radius:6px; position:relative; display:flex; flex-grow:1; max-width:220px;">
+            <div class="notes-tab-group" role="tablist" aria-label="面談筆記分頁" style="padding:2px; border-radius:6px; position:relative; display:flex; flex-grow:1; max-width:220px;">
               <div class="notes-tab-highlighter" id="rp-notes-tab-highlighter"></div>
-              <div class="notes-tab active" id="note-tab-soap" style="font-size:0.72rem; padding:4px 6px; flex:1; text-align:center; position:relative; z-index:2;">SOAP 輔導日誌</div>
-              <div class="notes-tab" id="note-tab-icf" style="font-size:0.72rem; padding:4px 6px; flex:1; text-align:center; position:relative; z-index:2;">ICF 臨床評估表</div>
+              <div class="notes-tab active" role="tab" tabindex="0" data-activate aria-selected="true" id="note-tab-soap" style="font-size:0.72rem; padding:4px 6px; flex:1; text-align:center; position:relative; z-index:2;">SOAP 輔導日誌</div>
+              <div class="notes-tab" role="tab" tabindex="0" data-activate aria-selected="false" id="note-tab-icf" style="font-size:0.72rem; padding:4px 6px; flex:1; text-align:center; position:relative; z-index:2;">ICF 臨床評估表</div>
             </div>
             <!-- Milestone 8：草稿的真實狀態。
                  舊版此處是恆亮綠點寫「已安全備份」，並在輸入時播放
@@ -235,9 +239,9 @@ export function startRoleplaySession(selectedCase) {
         <div class="soap-drawer-content" style="display:flex; flex-direction:column; overflow:hidden; height:100%;">
           
           <!-- Tab headers inside drawer -->
-          <div class="notes-tab-group" style="padding:2px; border-radius:6px; display:flex; margin-bottom:14px; flex-shrink:0;">
-            <div class="notes-tab active" id="rp-drawer-tab-soap" style="font-size:0.72rem; padding:6px; flex:1; text-align:center; cursor:pointer;">SOAP 助寫</div>
-            <div class="notes-tab" id="rp-drawer-tab-interact" style="font-size:0.72rem; padding:6px; flex:1; text-align:center; cursor:pointer;">督導對弈</div>
+          <div class="notes-tab-group" role="tablist" aria-label="AI 督導抽屜分頁" style="padding:2px; border-radius:6px; display:flex; margin-bottom:14px; flex-shrink:0;">
+            <div class="notes-tab active" role="tab" tabindex="0" data-activate aria-selected="true" id="rp-drawer-tab-soap" style="font-size:0.72rem; padding:6px; flex:1; text-align:center; cursor:pointer;">SOAP 助寫</div>
+            <div class="notes-tab" role="tab" tabindex="0" data-activate aria-selected="false" id="rp-drawer-tab-interact" style="font-size:0.72rem; padding:6px; flex:1; text-align:center; cursor:pointer;">督導對弈</div>
           </div>
 
           <!-- Content Scroll Area -->
@@ -577,11 +581,20 @@ export async function submitMessageToAI(text) {
     }
 
     // 4. Add reply to history & render bubble
-    //    scripted 一併寫入會話記錄，令匯出給督導的報告能分辨示範與真實練習。
-    const modelEntry = { role: "model", text: reply };
+    //    M6：scripted 一併寫入會話記錄；M11 / D27：逐回合寫入 coachHint，供歷史檢視與督導報告審閱。
+    const modelEntry = { role: "model", text: reply, coachHint: coachHint };
     if (scripted) modelEntry.scripted = true;
     sessionRef.history.push(modelEntry);
     const bubbleEl = renderChatBubble("ai", reply, { scripted: !!scripted });
+
+    // M11 / D25：若案主回應或對話中觸發風險披露關鍵訊號，立即於同一畫面浮現危機處置與轉介指引
+    const riskMount = document.getElementById("rp-risk-escalation-mount");
+    if (riskMount && !riskMount.innerHTML.trim()) {
+      const detected = detectRiskInText(reply) || detectRiskInText(text);
+      if (detected) {
+        riskMount.innerHTML = renderRiskEscalationPanelHTML(detected);
+      }
+    }
 
     // 5. Trigger Cantonese TTS Synthesis
     speakCantonese(reply, bubbleEl);

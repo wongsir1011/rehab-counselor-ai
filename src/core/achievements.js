@@ -1,6 +1,7 @@
 // RehabCounselor AI - Achievements Wall, Reconciliation & Toasts
 import { MOCK_ACHIEVEMENTS } from "../data/mockData.js";
 import { RehabCounselorDB } from "../utils/db.js";
+import { safeWriteStorage } from "../utils/sanitize.js";
 import { state } from "./state.js";
 import { AudioSynth, triggerConfettiAtCenter } from "./audioSynth.js";
 import { computeCounselorRecord, evaluateAchievement } from "./record.js";
@@ -61,11 +62,11 @@ export async function reconcileAchievementsOnce() {
     }
 
     const record = computeCounselorRecord(state.historySessions);
-    const revoked = state.unlockedAchievements.filter(id => evaluateAchievement(id, record) === false);
+    const revoked = state.unlockedAchievements.filter(id => evaluateAchievement(id, record, state.practiceAttempts) === false);
 
     if (revoked.length > 0) {
       state.unlockedAchievements = state.unlockedAchievements.filter(id => !revoked.includes(id));
-      localStorage.setItem("rehab_unlocked_achievements", JSON.stringify(state.unlockedAchievements));
+      safeWriteStorage("rehab_unlocked_achievements", JSON.stringify(state.unlockedAchievements));
       state.achievementsReconciledCount = revoked.length;
     }
 
@@ -88,10 +89,10 @@ export function checkAndUnlockAchievements(achId) {
 
   // Milestone 7：可查證的條件必須真的成立才發。null（無持久紀錄可查）者
   // 沿用呼叫端的判斷 —— 那是它當下觀察到的事實（如 ICF 沙盒 100% 正確）。
-  if (evaluateAchievement(achId) === false) return;
+  if (evaluateAchievement(achId, null, state.practiceAttempts) === false) return;
 
   state.unlockedAchievements.push(achId);
-  localStorage.setItem("rehab_unlocked_achievements", JSON.stringify(state.unlockedAchievements));
+  safeWriteStorage("rehab_unlocked_achievements", JSON.stringify(state.unlockedAchievements));
 
   // Play physical unlock glissando
   AudioSynth.playUnlock();
@@ -103,6 +104,8 @@ export function checkAndUnlockAchievements(achId) {
 export function showAchievementToast(ach) {
   const toast = document.createElement("div");
   toast.className = "achievement-toast";
+  toast.setAttribute("role", "status");
+  toast.setAttribute("aria-live", "polite");
   toast.innerHTML = `
     <div class="toast-badge-icon" style="color: ${ach.color}; border-color: ${ach.color};"><i class="fa-solid ${ach.icon}"></i></div>
     <div class="toast-content">

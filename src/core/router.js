@@ -3,6 +3,7 @@ import { RehabCounselorDB } from "../utils/db.js";
 import { safeWriteStorage } from "../utils/sanitize.js";
 import { state, t, updateStaticUIStrings, updateApiBadge } from "./state.js";
 import { AudioSynth } from "./audioSynth.js";
+import { initA11yRuntime } from "./a11y.js";
 import { hydrateVault, vaultDegradedNotice } from "./vaultController.js";
 import { reconcileAchievementsOnce } from "./achievements.js";
 import { initSpeechEngine, stopRecording } from "./speechEngine.js";
@@ -14,39 +15,18 @@ export function registerViews(viewMap) {
 }
 
 export function initLocaleAndSound() {
-  const localeButtons = document.querySelectorAll(".locale-btn");
-  localeButtons.forEach(btn => {
-    const btnLocale = btn.getAttribute("data-locale");
-    if (btnLocale === state.locale) {
-      btn.classList.add("active");
-    } else {
-      btn.classList.remove("active");
-    }
-    
-    btn.addEventListener("click", () => {
-      state.locale = btnLocale;
-      safeWriteStorage("rehab_locale", btnLocale);
-      localeButtons.forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      
-      AudioSynth.playClick();
-      updateStaticUIStrings();
-      // Milestone 8：這是**重繪**不是離開（同一個 view），不得被未完成面談守衛攔下。
-      switchView(state.activeView, { skipUnsavedGuard: true });
-    });
-  });
+  // PRD v4 / D22：介面與臨床教材統一為繁體中文（香港），已移除 EN／简中切換器。
+  state.locale = "zh-HK";
 
   const soundToggleBtn = document.getElementById("sound-toggle-btn");
   if (soundToggleBtn) {
-    if (state.soundEnabled) {
-      soundToggleBtn.classList.add("active");
-    } else {
-      soundToggleBtn.classList.remove("active");
-    }
-    
+    soundToggleBtn.classList.toggle("active", !!state.soundEnabled);
+    soundToggleBtn.setAttribute("aria-pressed", state.soundEnabled ? "true" : "false");
+
     soundToggleBtn.addEventListener("click", () => {
       state.soundEnabled = !state.soundEnabled;
       safeWriteStorage("rehab_sound_enabled", state.soundEnabled);
+      soundToggleBtn.setAttribute("aria-pressed", state.soundEnabled ? "true" : "false");
       if (state.soundEnabled) {
         soundToggleBtn.classList.add("active");
         AudioSynth.playClick();
@@ -62,7 +42,7 @@ export function renderViewFailure(mount, viewName, err) {
   if (!mount) return;
   const message = (err && err.message) ? err.message : String(err);
   mount.innerHTML = `
-    <div class="glass-card boot-failure-card">
+    <div class="glass-card boot-failure-card" role="alert">
       <i class="fa-solid fa-circle-exclamation boot-failure-icon"></i>
       <h3 class="boot-failure-title">這一頁未能顯示</h3>
       <p class="boot-failure-body">
@@ -95,7 +75,7 @@ export function renderBootFailure(err) {
 
   const message = (err && err.message) ? err.message : String(err);
   mount.innerHTML = `
-    <div class="glass-card boot-failure-card">
+    <div class="glass-card boot-failure-card" role="alert">
       <i class="fa-solid fa-circle-exclamation boot-failure-icon"></i>
       <h3 class="boot-failure-title">平台未能完成啟動</h3>
       <p class="boot-failure-body">
@@ -144,10 +124,16 @@ export async function initApp() {
     safeWriteStorage("rehab_selected_model", replacement);
   }
 
+  // M10 / D24：啟用全域鍵盤啟用委派（[data-activate]）與圖示 aria-hidden 觀察器
+  initA11yRuntime();
+
   // 統一事件委派處理 3D 閃卡翻轉（移除行內 onclick，配合嚴格 CSP script-src 'self'）
   document.addEventListener("click", (e) => {
     const card = e.target && e.target.closest ? e.target.closest(".card-3d-wrapper") : null;
-    if (card) card.classList.toggle("flipped");
+    if (card) {
+      const flipped = card.classList.toggle("flipped");
+      card.setAttribute("aria-expanded", flipped ? "true" : "false");
+    }
   });
 
   // Phase 9: Chrome Cantonese STT 語言代碼自動遷移
@@ -231,7 +217,7 @@ export function renderVaultLoadingState() {
   if (!mount) return;
 
   mount.innerHTML = `
-    <div class="glass-card vault-loading-card" id="vault-loading-card">
+    <div class="glass-card vault-loading-card" id="vault-loading-card" role="status" aria-live="polite">
       <i class="fa-solid fa-spinner fa-spin vault-loading-spinner"></i>
       <h3 class="vault-loading-title">正在開啟本機保險箱…</h3>
       <p class="vault-loading-body">載入你的面談紀錄與自定義個案。</p>
@@ -274,6 +260,8 @@ export function renderVaultDegradedBanner() {
   const banner = document.createElement("div");
   banner.className = "vault-degraded-banner";
   banner.id = "vault-degraded-banner";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("aria-live", "polite");
   banner.innerHTML = `
     <i class="fa-solid fa-triangle-exclamation vault-degraded-icon"></i>
     <div class="vault-degraded-text">
@@ -328,8 +316,12 @@ export function initNavigation() {
       // 高亮就會停在一個同工根本沒去成的頁面上。
       if (switchView(target) === false) return;
 
-      items.forEach(nav => nav.classList.remove("active"));
+      items.forEach(nav => {
+        nav.classList.remove("active");
+        nav.removeAttribute("aria-current");
+      });
       item.classList.add("active");
+      item.setAttribute("aria-current", "page");
     });
   });
 }
