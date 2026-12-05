@@ -1,5 +1,4 @@
-// RehabCounselor AI - Web Audio API Synth Sound System
-
+// RehabCounselor AI - Web Audio API Synth & Confetti Effects
 import { state } from "./state.js";
 
 export const AudioSynth = {
@@ -158,3 +157,82 @@ export const AudioSynth = {
     }
   }
 };
+
+
+export function triggerConfetti(x, y) {
+  const colors = ["#ff6b6b", "#4dadf7", "#51cf66", "#fcc419", "#ae3ec9", "#20c997", "#06b6d4"];
+  const parent = document.body;
+  
+  for (let i = 0; i < 30; i++) {
+    const p = document.createElement("div");
+    p.className = "particle-dot";
+    p.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    
+    // Spread in standard circular burst with slight gravity bias
+    const angle = Math.random() * Math.PI * 2;
+    const velocity = 40 + Math.random() * 70;
+    const dx = Math.cos(angle) * velocity;
+    const dy = Math.sin(angle) * velocity - 25; // upwards bias
+    
+    p.style.setProperty("--dx", `${dx}px`);
+    p.style.setProperty("--dy", `${dy}px`);
+    
+    parent.appendChild(p);
+    setTimeout(() => p.remove(), 1200);
+  }
+}
+
+/* ==========================================================================
+   View 2: Theory Hub (ACT, MI, ICF) with Premium Sub-Tab Architecture
+   ========================================================================== */
+
+export function triggerConfettiAtCenter() {
+  const x = window.innerWidth / 2;
+  const y = window.innerHeight / 2 + window.scrollY;
+  
+  for (let i = 0; i < 50; i++) {
+    const p = document.createElement("div");
+    p.className = "particle-dot";
+    
+    const colors = ["var(--accent-purple)", "var(--accent-cyan)", "var(--accent-green)", "var(--accent-amber)", "var(--accent-rose)", "#6366f1"];
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    p.style.backgroundColor = color;
+    p.style.boxShadow = `0 0 8px ${color}`;
+    
+    p.style.left = `${x}px`;
+    p.style.top = `${y}px`;
+    
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 2 + Math.random() * 6;
+    const vx = Math.cos(angle) * speed;
+    const vy = Math.sin(angle) * speed - 1.5;
+    
+    let px = x;
+    let py = y;
+    
+    document.body.appendChild(p);
+    
+    let ticks = 0;
+    const maxTicks = 40 + Math.random() * 25;
+    
+    function updateParticle() {
+      px += vx;
+      py += vy + 0.12; // gravity
+      
+      p.style.left = `${px}px`;
+      p.style.top = `${py}px`;
+      p.style.opacity = (maxTicks - ticks) / maxTicks;
+      p.style.transform = `scale(${(maxTicks - ticks) / maxTicks})`;
+      
+      ticks++;
+      if (ticks < maxTicks) {
+        requestAnimationFrame(updateParticle);
+      } else {
+        p.remove();
+      }
+    }
+    requestAnimationFrame(updateParticle);
+  }
+}

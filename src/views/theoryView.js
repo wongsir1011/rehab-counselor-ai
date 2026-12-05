@@ -1,9 +1,10 @@
-// RehabCounselor AI - Theory Hub View Component (ACT / MI / ICF with Interactive Hexaflex, 3D Flashcards & Gamified Matcher Sandbox)
-
-import { state, saveTheoryProgress, checkAndUnlockAchievements } from "../core/state.js";
-import { MOCK_THEORY_DATA } from "../../mockData.js";
-import { AudioSynth } from "../core/audioSynth.js";
-import { triggerConfetti } from "../components/modals.js";
+// RehabCounselor AI - ACT, MI & ICF Theory Learning Hub
+import { MOCK_THEORY_DATA } from "../data/mockData.js";
+import { escHtml } from "../utils/sanitize.js";
+import { state, saveTheoryProgress } from "../core/state.js";
+import { AudioSynth, triggerConfetti } from "../core/audioSynth.js";
+import { miDrillMaxScore } from "../core/record.js";
+import { checkAndUnlockAchievements } from "../core/achievements.js";
 
 export function renderTheoryHub(container) {
   // Track self-study progress
@@ -44,21 +45,18 @@ export function renderTheoryHub(container) {
     <div id="theory-content-viewport"></div>
   `;
 
-  // Attach main tabs events
+  // Attach main tabs events (resets activeTheorySubTab to "info" to prevent bleeding layout)
   document.getElementById("tab-btn-act").addEventListener("click", () => {
-    AudioSynth.playClick();
     state.activeTheoryTab = "act";
     state.activeTheorySubTab = "info";
     renderTheoryHub(container);
   });
   document.getElementById("tab-btn-mi").addEventListener("click", () => {
-    AudioSynth.playClick();
     state.activeTheoryTab = "mi";
     state.activeTheorySubTab = "info";
     renderTheoryHub(container);
   });
   document.getElementById("tab-btn-icf").addEventListener("click", () => {
-    AudioSynth.playClick();
     state.activeTheoryTab = "icf";
     state.activeTheorySubTab = "info";
     renderTheoryHub(container);
@@ -66,18 +64,16 @@ export function renderTheoryHub(container) {
 
   // Attach sub tabs events
   document.getElementById("sub-tab-info").addEventListener("click", () => {
-    AudioSynth.playClick();
     state.activeTheorySubTab = "info";
     renderTheoryHub(container);
   });
   document.getElementById("sub-tab-flashcards").addEventListener("click", () => {
-    AudioSynth.playClick();
     state.activeTheorySubTab = "flashcards";
     renderTheoryHub(container);
   });
   document.getElementById("sub-tab-test").addEventListener("click", () => {
-    AudioSynth.playClick();
     state.activeTheorySubTab = "test";
+    // Reset sandbox states when navigating to sandbox test
     if (state.activeTheoryTab === "icf") {
       state.icfSandboxFactors = null;
     }
@@ -116,122 +112,309 @@ export function renderACTTab(container) {
               <circle cx="170" cy="30" r="22" fill="var(--illustration-bg)" stroke="#ff6b6b" stroke-width="2"/>
               <text x="170" y="34" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf004;</text>
             </g>
-            <!-- Defusion (Top-Right) -->
-            <g class="hexa-node ${state.activeHexaNode === 'defusion' ? 'active' : ''}" data-node="defusion" style="--glow-color: #4dadf7">
-              <circle cx="290" cy="100" r="22" fill="var(--illustration-bg)" stroke="#4dadf7" stroke-width="2"/>
-              <text x="290" y="104" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf127;</text>
-            </g>
-            <!-- Present Moment (Bottom-Right) -->
+            
+            <!-- Present Moment (Top Right) -->
             <g class="hexa-node ${state.activeHexaNode === 'present_moment' ? 'active' : ''}" data-node="present_moment" style="--glow-color: #51cf66">
-              <circle cx="290" cy="240" r="22" fill="var(--illustration-bg)" stroke="#51cf66" stroke-width="2"/>
-              <text x="290" y="244" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf14e;</text>
+              <circle cx="290" cy="100" r="22" fill="var(--illustration-bg)" stroke="#51cf66" stroke-width="2"/>
+              <text x="290" y="104" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf14e;</text>
             </g>
-            <!-- Self as Context (Bottom) -->
-            <g class="hexa-node ${state.activeHexaNode === 'self_as_context' ? 'active' : ''}" data-node="self_as_context" style="--glow-color: #fcc419">
-              <circle cx="170" cy="310" r="22" fill="var(--illustration-bg)" stroke="#fcc419" stroke-width="2"/>
-              <text x="170" y="314" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf2bd;</text>
-            </g>
-            <!-- Values (Bottom-Left) -->
+            
+            <!-- Values (Bottom Right) -->
             <g class="hexa-node ${state.activeHexaNode === 'values' ? 'active' : ''}" data-node="values" style="--glow-color: #ae3ec9">
-              <circle cx="50" cy="240" r="22" fill="var(--illustration-bg)" stroke="#ae3ec9" stroke-width="2"/>
-              <text x="50" y="244" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf005;</text>
+              <circle cx="290" cy="240" r="22" fill="var(--illustration-bg)" stroke="#ae3ec9" stroke-width="2"/>
+              <text x="290" y="244" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf005;</text>
             </g>
-            <!-- Committed Action (Top-Left) -->
+            
+            <!-- Committed Action (Bottom) -->
             <g class="hexa-node ${state.activeHexaNode === 'committed_action' ? 'active' : ''}" data-node="committed_action" style="--glow-color: #20c997">
-              <circle cx="50" cy="100" r="22" fill="var(--illustration-bg)" stroke="#20c997" stroke-width="2"/>
-              <text x="50" y="104" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf70c;</text>
+              <circle cx="170" cy="310" r="22" fill="var(--illustration-bg)" stroke="#20c997" stroke-width="2"/>
+              <text x="170" y="314" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf70c;</text>
+            </g>
+            
+            <!-- Self as Context (Bottom Left) -->
+            <g class="hexa-node ${state.activeHexaNode === 'self_as_context' ? 'active' : ''}" data-node="self_as_context" style="--glow-color: #fcc419">
+              <circle cx="50" cy="240" r="22" fill="var(--illustration-bg)" stroke="#fcc419" stroke-width="2"/>
+              <text x="50" y="244" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf2bd;</text>
+            </g>
+            
+            <!-- Defusion (Top Left) -->
+            <g class="hexa-node ${state.activeHexaNode === 'defusion' ? 'active' : ''}" data-node="defusion" style="--glow-color: #4dadf7">
+              <circle cx="50" cy="100" r="22" fill="var(--illustration-bg)" stroke="#4dadf7" stroke-width="2"/>
+              <text x="50" y="104" fill="var(--text-bright)" font-family="FontAwesome" font-size="14" text-anchor="middle">&#xf127;</text>
             </g>
           </svg>
         </div>
 
-        <!-- Right: Interactive Dynamic Detail View -->
-        <div style="display:flex; flex-direction:column; gap:16px;">
-          <div>
-            <h3 style="font-size:1.25rem; font-weight:800; color:var(--text-bright); margin-bottom:4px;">${data.title}</h3>
-            <p style="font-size:0.85rem; color:var(--accent-purple); font-weight:600; margin-bottom:8px;">${data.subtitle}</p>
-            <p style="font-size:0.88rem; color:var(--text-muted); line-height:1.5;">${data.description}</p>
-          </div>
+        <!-- Right: Detailed Node Info Panel with Sliding Popover Style -->
+        <div id="hexa-detail-mount"></div>
+      </div>
 
-          <div id="hexa-detail-mount"></div>
+      <!-- Detailed clinical framework explanation section -->
+      <div class="glass-card" style="margin-top: 20px; padding: 20px;">
+        <h4 style="color: var(--accent-purple); font-weight: 800; font-size: 1.05rem; margin-bottom: 8px;">
+          <i class="fa-solid fa-graduation-cap"></i> ${state.locale === "en" ? "ACT Clinical Application Framework: Three Pillars (Open, Aware, Active)" : "ACT 臨床應用深度解析：三大核心支柱 (Open, Aware, Active)"}
+        </h4>
+        <p style="font-size: 0.85rem; color: var(--text-main); line-height: 1.6; margin-bottom: 12px;">
+          ${state.locale === "en" 
+            ? "Acceptance & Commitment Therapy (ACT) works through the Hexaflex. These six processes are integrated into three key pillars to help clients build 'Psychological Flexibility':" 
+            : "接納承諾療法 (ACT) 透過六角形架構 (Hexaflex) 運作，這六大歷程並非獨立運作，而是互相交織，統合成三大核心支柱，協助面臨嚴重身體功能受損或創傷的案主重塑「心理彈性」："}
+        </p>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-top: 8px;">
+          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+            <h5 style="color: #ff6b6b; font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
+              ${state.locale === "en" ? "1. Open - Acceptance & Defusion" : "1. 開放 (Open) - 接納與解離"}
+            </h5>
+            <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
+              ${state.locale === "en"
+                ? "<b>Acceptance</b> and <b>Cognitive Defusion</b> form the 'Open' pillar. In vocational rehab, clients often fuse with self-defeating thoughts (e.g. 'I am useless after stroke'). Defusion helps them distance from these thoughts, creating space for choice."
+                : "<b>接納 (Acceptance)</b> 與 <b>認知解離 (Defusion)</b> 構成「開放」支柱。在職業復康中，案主常經歷「我跛左就係廢人」的認知融合，或試圖以不外出工作來逃避尷尬（經驗性逃避）。同工須引導案主容許痛楚或障礙想法存在，並與這些挫敗想法拉開距離，為下一步創造彈性空間。"}
+            </p>
+          </div>
+          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+            <h5 style="color: #fcc419; font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
+              ${state.locale === "en" ? "2. Aware - Present Moment & Self-as-Context" : "2. 覺察 (Aware) - 關注當下與觀察自我"}
+            </h5>
+            <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
+              ${state.locale === "en"
+                ? "<b>Present Moment Awareness</b> and <b>Self-as-Context</b> form the 'Aware' pillar. Clients often fixate on their past glory or dread the future. Bringing them back to the sensory here-and-now helps establish a wider perspective of the self beyond physical disability."
+                : "<b>關注當下 (Present Moment)</b> 與 <b>觀察自我 (Self as Context)</b> 構成「覺察」支柱。創傷案主常反覆回想「中風前的輝煌」，或災難化「未來的面試被笑」。同工須將案主拉回此時此刻的感官覺察，並建立一個更寬廣的觀察者平台，理解「我的身體有缺損，但我仍然是那個能容納所有經驗的完整生命」。"}
+            </p>
+          </div>
+          <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
+            <h5 style="color: #20c997; font-weight: 700; font-size: 0.88rem; margin-bottom: 4px;">
+              ${state.locale === "en" ? "3. Active - Values & Committed Action" : "3. 主動 (Active) - 價值觀與承諾行動"}
+            </h5>
+            <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
+              ${state.locale === "en"
+                ? "<b>Values</b> and <b>Committed Action</b> form the 'Active' pillar. This is the ultimate goal of rehab. We clarify the client's values (e.g. responsibility for family) and translate them into tiny, gradual, committed steps, carrying their pain forward."
+                : "<b>價值觀 (Values)</b> 與 <b>承諾行動 (Committed Action)</b> 構成「主動」支柱。這是復康的終點。同工須協助案主澄清其深層的核心價值（如「對家庭的責任」），並將這些價值轉化為微小、漸進、可量化的行動計劃（如「下週去登記 ERB 體驗課程」），帶著殘疾或痛楚繼續前行。"}
+            </p>
+          </div>
         </div>
       </div>
     `;
 
-    renderACTNodeDetail();
-
-    container.querySelectorAll(".hexa-node").forEach(node => {
+    // Attach SVG node click events
+    const nodes = container.querySelectorAll(".hexa-node");
+    nodes.forEach(node => {
       node.addEventListener("click", () => {
-        AudioSynth.playClick();
-        const nodeId = node.getAttribute("data-node");
-        state.activeHexaNode = nodeId;
-        container.querySelectorAll(".hexa-node").forEach(n => n.classList.remove("active"));
+        state.activeHexaNode = node.getAttribute("data-node");
+        nodes.forEach(n => n.classList.remove("active"));
         node.classList.add("active");
         renderACTNodeDetail();
       });
     });
 
+    renderACTNodeDetail();
+    
   } else if (state.activeTheorySubTab === "flashcards") {
     container.innerHTML = `
       <div class="glass-card" style="display:flex; flex-direction:column; gap:16px;">
-        <h3 style="font-size:1.2rem; font-weight:800; color:var(--text-bright);"><i class="fa-solid fa-clone" style="color:var(--accent-purple);"></i> ACT 六角模型 3D 知識閃卡 deck</h3>
-        <p style="font-size:0.9rem; color:var(--text-muted);">點擊以下卡牌翻轉，掌握各個核心維度在職業復康中的廣東話引導語與實踐練習。</p>
+        <h3 style="font-size:1.2rem; font-weight:800; color:var(--text-bright);"><i class="fa-solid fa-clone" style="color:var(--accent-purple);"></i> ACT 心理彈性核心 3D 閃卡 deck</h3>
+        <p style="font-size:0.9rem; color:var(--text-muted);">點擊以下磨砂卡牌可 3D 立體翻轉，查看香港職業復康現場的引導話術及臨床實踐小練習。</p>
         
         <div class="flashcard-deck">
-          ${data.hexaflex.map(node => `
-            <div class="card-3d-wrapper" onclick="this.classList.toggle('flipped')">
-              <div class="card-3d">
-                <div class="card-front" style="border-left:4px solid ${node.color};">
-                  <div class="card-front-title" style="color:${node.color};">
-                    <i class="fa-solid ${node.icon}"></i> ${node.name}
+          ${data.hexaflex.map(node => {
+            let quest = "";
+            if (node.id === "acceptance") quest = "「阿強，我哋試下唔好同呢份痛苦格鬥，而係容許佢暫時存在，好嗎？」";
+            else if (node.id === "defusion") quest = "「『我係一個廢人』只是一個大腦產生的諗法，定是絕對的事實？」";
+            else if (node.id === "present_moment") quest = "「此時此刻，除了對未來的擔心，你雙腳感覺到地面的支撐嗎？」";
+            else if (node.id === "self_as_context") quest = "「想像你的人生成為一個舞台，中風是演員，而你是容納他們的舞台...」";
+            else if (node.id === "values") quest = "「拋開所有的限制，你最希望自己成為一個怎樣的爸爸和丈夫？」";
+            else if (node.id === "committed_action") quest = "「我們能承諾下週跨出一小步，去登記報讀適合的培訓班嗎？」";
+
+            return `
+              <div class="card-3d-wrapper">
+                <div class="card-3d">
+                  <!-- Front Side -->
+                  <div class="card-front">
+                    <div class="card-front-title">
+                      <span style="background:${node.color}; color:white; width:28px; height:28px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:0.85rem;">
+                        <i class="fa-solid ${node.icon}"></i>
+                      </span>
+                      ${node.name}
+                    </div>
+                    <p style="font-size:0.82rem; color:var(--text-muted); line-height:1.4; margin-top:8px;">${node.desc}</p>
+                    <div class="card-prompt-question">
+                      <strong>覺察提問：</strong><br>${quest}
+                    </div>
+                    <div class="card-tap-hint">
+                      <i class="fa-solid fa-arrows-rotate"></i> 點擊翻看實務策略
+                    </div>
                   </div>
-                  <p style="font-size:0.82rem; color:var(--text-bright); font-weight:700; margin-top:8px; line-height:1.4;">${node.desc}</p>
-                  <div class="card-prompt-question">
-                    <strong>香港就業引導示範：</strong><br>${node.hk_example.substring(0, 60)}...
-                  </div>
-                  <div class="card-tap-hint">
-                    <i class="fa-solid fa-arrows-rotate"></i> 點擊翻看詳細溝通範例與練習
-                  </div>
-                </div>
-                <div class="card-back" style="border-top: 3px solid ${node.color};">
-                  <div class="card-back-title" style="color:${node.color};">
-                    <i class="fa-solid ${node.icon}"></i> ${node.name}
-                  </div>
-                  <div style="font-size:0.82rem; margin-bottom:8px; line-height:1.4; overflow-y:auto; flex-grow:1;">
-                    <strong style="color:var(--accent-cyan);"><i class="fa-solid fa-comments"></i> 地道廣東話輔導對白：</strong>
-                    <p style="color:var(--text-bright); font-weight:600; margin:4px 0 8px 0;">${node.hk_example}</p>
-                    
-                    <strong style="color:var(--accent-green);"><i class="fa-solid fa-compass"></i> 臨床引導小練習：</strong>
-                    <p style="color:var(--text-main); margin-top:4px;">${node.exercise}</p>
-                  </div>
-                  <div class="card-tap-hint">
-                    <i class="fa-solid fa-arrows-rotate"></i> 點擊返回正面
+                  <!-- Back Side -->
+                  <div class="card-back" style="border-top: 3px solid ${node.color};">
+                    <div class="card-back-title" style="color:${node.color};">
+                      <i class="fa-solid fa-graduation-cap"></i> ${node.name} · 實務引導
+                    </div>
+                    <div style="font-size:0.82rem; margin-bottom:8px; line-height:1.4; overflow-y:auto; flex-grow:1;">
+                      <strong style="color:var(--accent-cyan);"><i class="fa-solid fa-comment-dots"></i> 港式引導口訣：</strong>
+                      <p style="color:var(--text-bright); font-style:italic; margin:4px 0 8px 0;">${node.hk_example}</p>
+                      
+                      <strong style="color:var(--accent-amber);"><i class="fa-solid fa-compass"></i> 臨床小練習：</strong>
+                      <p style="color:var(--text-main); margin-top:4px;">${node.exercise}</p>
+                    </div>
+                    <div class="card-tap-hint">
+                      <i class="fa-solid fa-arrows-rotate"></i> 點擊返回正面
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          `).join("")}
+            `;
+          }).join("")}
         </div>
       </div>
     `;
+    
   } else if (state.activeTheorySubTab === "test") {
+    // Cognitive Defusion Sandbox
+    const challenges = [
+      {
+        id: 0,
+        fused: "「我跛左，報名讀 ERB 都係浪費政府錢，去到實俾人笑我慢！」",
+        case: "阿強 (52歲，中風偏癱前司機)",
+        hint: "認知解離的精髓在於『拉開自我與想法的距離』。請引導案主在想法前加入『我留意到我有一個諗法，話我...』之類的防禦解離句式，將極端想法客觀化。"
+      },
+      {
+        id: 1,
+        fused: "「我成世人淨係識揸小巴，依家手腳唔靈活，我就係一個廢人，返唔到轉頭。」",
+        case: "阿強 (52歲，中風偏癱前司機)",
+        hint: "引導案主與『廢人』這個自我挫敗的標籤解離。可以引導他改寫為：『我留意到我腦海浮現一個標籤話我自己係廢人...』，而不是將自我的全部定義為這具殘疾身體。"
+      },
+      {
+        id: 2,
+        fused: "「痛到咁，我連企都企唔穩，根本無公司會請我，去面試都係獻醜。」",
+        case: "雅婷 (38歲，慢性痛症媽媽)",
+        hint: "案主將『痛楚』與『沒有公司會請我』這項主觀擔憂進行了融合。請引導她使用『我留意到大腦正浮現一個想法，話我...』，停止與痛楚爭辯，騰出心理空間。"
+      },
+      {
+        id: 3,
+        fused: "「我戴住助聽器去面試，人地一見到我個眼神就變左，我肯定佢地心裡笑緊我殘廢，我點講都無用。」",
+        case: "偉杰 (29歲，聽力損失青年)",
+        hint: "案主將『別人的眼神』與『笑我殘廢/點講都無用』的想法百分之百融合。請引導他改寫為：『我注意到我腦海裡浮現一個想法，話其他人笑緊我殘廢...』，拉開大腦想法與事實的差距。"
+      },
+      {
+        id: 4,
+        fused: "「我以前做開文職經理，依家叫我去庇護工場或者做包裝，真係好無面子，我不如匿喺屋企算。」",
+        case: "阿樂 (45歲，中度腦傷前經理)",
+        hint: "案主與『無面子』的標籤及『匿喺屋企算』的避開策略高度融合。引導他改寫為：『我留意到我腦頁正浮現一個想法，話去做包裝好無面子...』，接納尷尬並容許這想法存在，從而關關注重投社會的價值。"
+      },
+      {
+        id: 5,
+        fused: "「我個仔有自閉症，出去返工肯定會同同事吵架，佢遲早都會俾人開除，我地做乜要受呢份氣？」",
+        case: "家長 (自閉症青年偉明之母)",
+        hint: "家長將未發生的災難化想法（吵架、被開除）等同於現實。請引導家長改寫為：『我留意到我腦海中浮現一個對未來的擔心，話阿仔去返工會俾人開除...』，將恐懼客觀化，創造嘗試的彈性空間。"
+      }
+    ];
+
+    state.actDefusionChallengeIdx = state.actDefusionChallengeIdx || 0;
+    const challenge = challenges[state.actDefusionChallengeIdx];
+
     container.innerHTML = `
-      <div class="glass-card" style="max-width:700px; margin:0 auto; display:flex; flex-direction:column; gap:16px;">
-        <h3 style="font-size:1.2rem; font-weight:800; color:var(--text-bright);"><i class="fa-solid fa-vial" style="color:var(--accent-purple);"></i> ACT 實務情境模擬測驗</h3>
-        <p style="font-size:0.88rem; color:var(--text-muted);">案主阿強（中風小巴司機）說：「社工，我隻右手已經廢左，連揸小巴都唔得，我重可以做啲咩？我根本就係一個廢人！」請問同工應如何回應最符合 ACT 的「認知解離」與「價值澄清」？</p>
-        
-        <div style="display:flex; flex-direction:column; gap:10px; margin-top:8px;">
-          <button class="btn" style="text-align:left; justify-content:flex-start; padding:12px; font-size:0.85rem;" onclick="alert('❌【不太合適】：這屬於強行糾正與無效安慰（糾正反射），會讓案主感到不被同理。');">
-            A. 「阿強你唔好咁悲觀啦，依家好多科技，一定有野做得返嘅，唔好話自己係廢人！」
-          </button>
-          <button class="btn btn-primary" style="text-align:left; justify-content:flex-start; padding:12px; font-size:0.85rem;" onclick="alert('✅【極佳選答！】：此回答完美的運用了認知解離（將「我是廢人」這個念頭標籤化）以及價值澄清（照顧家庭的價值不受開車限制）。');">
-            B. 「阿強，我留意到你腦海中浮現了『我是一個廢人』這個想法。我們試著看看這個想法，同時想想：拋開開小巴，你最希望為家人做些什麼？」
-          </button>
-          <button class="btn" style="text-align:left; justify-content:flex-start; padding:12px; font-size:0.85rem;" onclick="alert('❌【不推薦】：過快進入解決問題模式，未先進行同理與解離。');">
-            C. 「既然開唔到小巴，我哋即刻報讀 ERB 辦公室助理課程啦！」
-          </button>
+      <div class="glass-card" style="display:flex; flex-direction:column; gap:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3 style="font-size:1.2rem; font-weight:800; color:var(--text-bright);"><i class="fa-solid fa-vial" style="color:var(--accent-purple);"></i> ACT 認知解離實踐沙盒 (Cognitive Defusion)</h3>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-circle" id="prev-defusion-btn" style="width:32px; height:32px;"><i class="fa-solid fa-arrow-left"></i></button>
+            <span style="font-size:0.85rem; display:inline-flex; align-items:center; font-weight:700;">情境 ${state.actDefusionChallengeIdx + 1} / ${challenges.length}</span>
+            <button class="btn btn-circle" id="next-defusion-btn" style="width:32px; height:32px;"><i class="fa-solid fa-arrow-right"></i></button>
+          </div>
+        </div>
+
+        <p style="font-size:0.9rem; color:var(--text-muted);">案主此時常深陷「認知融合」中，把腦袋裡的恐懼完全等同於事實。同工請在右側將其重塑為帶著心理空間的<b>「解離話術」</b>。</p>
+
+        <div class="defusion-container">
+          <!-- Left: Challenge Bubble -->
+          <div class="defusion-challenge-box">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span class="tag tag-rose" style="font-size:0.72rem;">融合想法 (Cognitive Fusion)</span>
+              <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;"><i class="fa-solid fa-user"></i> 案主：${challenge.case}</span>
+            </div>
+            <p style="font-size:1.05rem; font-style:italic; font-weight:700; color:var(--text-bright); margin:12px 0;">"${challenge.fused}"</p>
+            <div style="background:var(--nested-bg-medium); border-radius:8px; padding:10px; border:1px dashed rgba(244,63,94,0.3);">
+              <h5 style="color:var(--accent-cyan); font-size:0.8rem; font-weight:700; margin-bottom:4px;"><i class="fa-solid fa-lightbulb"></i> 督導戰術提示：</h5>
+              <p style="font-size:0.78rem; color:var(--text-muted); line-height:1.4;">${challenge.hint}</p>
+            </div>
+          </div>
+
+          <!-- Right: Interactive Reframe Area -->
+          <div class="defusion-reframe-box">
+            <h4 style="font-size:0.92rem; font-weight:800; color:var(--text-bright); display:flex; align-items:center; gap:6px;">
+              <i class="fa-solid fa-pen-nib" style="color:var(--accent-cyan);"></i> 請輸入你的臨床解離引導話術：
+            </h4>
+            <textarea class="defusion-textarea" id="defusion-input" placeholder="例如：『阿強，我留意到你腦袋入面有一個諗法，話我哋...』，試下引導他建立觀察者的空間。"></textarea>
+            
+            <div id="defusion-feedback-mount"></div>
+
+            <div style="display:flex; justify-content:flex-end;">
+              <button class="btn btn-primary" id="defusion-submit-btn"><i class="fa-solid fa-sparkles"></i> 驗證解離語句</button>
+            </div>
+          </div>
         </div>
       </div>
     `;
+
+    // Attach challenge switch events
+    document.getElementById("prev-defusion-btn").addEventListener("click", () => {
+      state.actDefusionChallengeIdx = (state.actDefusionChallengeIdx - 1 + challenges.length) % challenges.length;
+      renderACTTab(container);
+    });
+    document.getElementById("next-defusion-btn").addEventListener("click", () => {
+      state.actDefusionChallengeIdx = (state.actDefusionChallengeIdx + 1) % challenges.length;
+      renderACTTab(container);
+    });
+
+    // Verification Logic
+    document.getElementById("defusion-submit-btn").addEventListener("click", (e) => {
+      const input = document.getElementById("defusion-input").value.trim();
+      const fb = document.getElementById("defusion-feedback-mount");
+
+      if (input.length < 10) {
+        fb.innerHTML = `
+          <div class="defusion-feedback-badge" style="background:rgba(244,63,94,0.08); border-color:rgba(244,63,94,0.2); color:var(--accent-rose);">
+            <strong>⚠️ 語句過短</strong>
+            <span>請輸入一個完整的港式廣東話臨床引導話術，至少包含 10 個字。</span>
+          </div>
+        `;
+        return;
+      }
+
+      // Check for Cognitive Defusion grammar keywords
+      const passKeywords = ["我留意到", "我注意到", "我醒覺到", "我觀察到", "我發現我", "諗法", "想法", "個諗法", "個想法", "有一個諗法", "有一個想法"];
+      const containsKeyword = passKeywords.some(kw => input.includes(kw));
+
+      if (containsKeyword) {
+        // Confetti trigger
+        const rect = e.target.getBoundingClientRect();
+        triggerConfetti(rect.left + 50, rect.top + window.scrollY);
+
+        // Record progress
+        if (state.theoryProgress) {
+          state.theoryProgress.act.test = true;
+          saveTheoryProgress();
+        }
+
+        fb.innerHTML = `
+          <div class="defusion-feedback-badge">
+            <strong style="font-size:0.9rem;"><i class="fa-solid fa-circle-check"></i> 🏆 答對了！認知解離引導非常成功！</strong>
+            <p style="font-size:0.8rem; color:var(--text-bright); margin:4px 0;">你的話術：『${input}』</p>
+            <span style="font-size:0.78rem; color:var(--text-muted); line-height:1.4;">
+              <b>AI Supervisor 評語：</b>精準使用了「我留意到我有一個想法...」的語式結構！這句話極具同理共情深度，且成功拉開了案主與其大腦極端標籤（如「廢人」、「浪費政府錢」）的心理距離。這能阻斷大腦的想法自動等於客觀事實，進而建立觀察者的自我，有效降低案主的心理負衛！
+            </span>
+          </div>
+        `;
+      } else {
+        fb.innerHTML = `
+          <div class="defusion-feedback-badge" style="background:rgba(245,158,11,0.08); border-color:rgba(245,158,11,0.25); color:var(--accent-amber);">
+            <strong>⚠️ 語式校正提示</strong>
+            <span style="font-size:0.78rem; line-height:1.4;">
+              目前的話術缺乏拉開距離的「解離暗示」。在認知融合中，若直接否定案主（如「你唔好咁悲觀」、「你唔係廢人」），只會增加他的抗拒。
+              <b>建議重構：</b>請嘗試在語句中加入<b>「我留意到你腦海浮現一個諗法，話...」</b>或<b>「我哋試下將『我係廢人』，改為：我留意到我有一個諗法，話自己係廢人」</b>。請再試一次！
+            </span>
+          </div>
+        `;
+      }
+    });
   }
 }
 
@@ -267,7 +450,7 @@ export function renderACTNodeDetail() {
   `;
 }
 
-// 2B. MI Tab View (OARS & Change Talk)
+// 2B. MI OARS Card Game View
 export function renderMITab(container) {
   const data = MOCK_THEORY_DATA.mi;
   
@@ -298,9 +481,10 @@ export function renderMITab(container) {
 
         <div style="background:rgba(245,158,11,0.05); border-left:4px solid var(--accent-amber); padding:16px; border-radius:8px; margin-top:8px;">
           <h4 style="color:var(--accent-amber); font-weight:800; font-size:0.95rem; margin-bottom:6px;"><i class="fa-solid fa-triangle-exclamation"></i> 避開「警報糾正反射 (Righting Reflex)」</h4>
-          <p style="font-size:0.82rem; color:var(--text-main); line-height:1.5;">當我們看見案主有不良行為或消極心態時（例如不想去復康、不想找工作），專業人員的本能往往是**說教、給建議、甚至指責**。MI 理論證實：這只會激發案主為「不改變」進行辯護，產生強烈「阻抗」，令諮商陷入僵局。OARS 的目的，就是透過**傾聽、反映、共情**來鬆動這份阻抗。</p>
+          <p style="font-size:0.82rem; color:var(--text-main); line-height:1.5;">當我們看見案主有不良行為或消極心態時（例如不想去復康、不想找工作），專業人員的本能往往是**說教、給建議、甚至指責**（如：*『你唔去上堂，以後點搵工？』*）。MI 理論證實：這只會激發案主為「不改變」進行辯護，產生強烈「阻抗」，令諮商陷入僵局。OARS 的目的，就是透過**傾聽、反映、共情**來鬆動這份阻抗。</p>
         </div>
 
+        <!-- Additional Deep Clinical Theory for MI -->
         <div class="glass-card" style="margin-top: 20px; padding: 20px;">
           <h4 style="color: var(--accent-amber); font-weight: 800; font-size: 1.05rem; margin-bottom: 8px;">
             <i class="fa-solid fa-graduation-cap"></i> ${state.locale === "en" ? "MI Clinical Framework: Eliciting Change Talk & DARN-CAT Model" : "MI 臨床應用深度解析：引發改變談話與 DARN-CAT 模型"}
@@ -329,16 +513,16 @@ export function renderMITab(container) {
                 ${state.locale === "en" ? "CAT (Mobilizing Change Talk)" : "CAT (行動性改變談話 - 跨步邁出)"}
               </h5>
               <ul style="font-size: 0.78rem; color: var(--text-muted); padding-left: 14px; line-height: 1.5; margin: 0; list-style-type: disc;">
-                <li><b>Commitment (承諾)</b>: ${state.locale === "en" ? "'I will attend the ERB course next Monday.'" : "「好，我承諾下星期一去報名上 ERB 再培訓課程。」"}</li>
-                <li><b>Activation (激活)</b>: ${state.locale === "en" ? "'I am ready to try text-to-speech software.'" : "「我已經下載左語音輔助軟件，隨時可以試用。」"}</li>
-                <li><b>Taking Steps (採取步驟)</b>: ${state.locale === "en" ? "'I updated my resume yesterday.'" : "「我尋晚已經請朋友幫我將履歷表整理好。」"}</li>
+                <li><b>Commitment (承諾)</b>: ${state.locale === "en" ? "'I will register for the ERB course...'" : "「我下星期會去登記報讀 ERB 體驗課程...」"}</li>
+                <li><b>Activation (啟動)</b>: ${state.locale === "en" ? "'I am ready to fill out the form today...'" : "「我今日已經準備好填妥呢張就業評估表...」"}</li>
+                <li><b>Taking Steps (採取行動)</b>: ${state.locale === "en" ? "'I practiced speech input at home...'" : "「我尋日喺屋企試過用手機用語音打字，真係得...」"}</li>
               </ul>
             </div>
           </div>
         </div>
-
       </div>
     `;
+    
   } else if (state.activeTheorySubTab === "flashcards") {
     // 8 Consulting Flashcards
     const oarsCards = [
@@ -415,8 +599,9 @@ export function renderMITab(container) {
         
         <div class="flashcard-deck">
           ${oarsCards.map((card, idx) => `
-            <div class="card-3d-wrapper" onclick="this.classList.toggle('flipped')">
+            <div class="card-3d-wrapper">
               <div class="card-3d">
+                <!-- Front Side -->
                 <div class="card-front" style="border-left:4px solid var(--accent-amber);">
                   <div class="card-front-title" style="color:var(--accent-amber); font-size:1.05rem;">
                     <span style="background:var(--accent-amber); color:#111; width:26px; height:26px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:0.8rem; font-weight:800;">
@@ -432,6 +617,7 @@ export function renderMITab(container) {
                     <i class="fa-solid fa-arrows-rotate"></i> 點擊翻看話術範本
                   </div>
                 </div>
+                <!-- Back Side -->
                 <div class="card-back" style="border-top: 3px solid var(--accent-amber);">
                   <div class="card-back-title" style="color:var(--accent-amber);">
                     <i class="fa-solid fa-comments"></i> ${card.back_title}
@@ -459,23 +645,53 @@ export function renderMITab(container) {
     const gameData = data.oars_game[state.miGameIndex];
 
     if (!gameData) {
-      checkAndUnlockAchievements("theory_explorer");
-
+      // Record progress
       if (state.theoryProgress) {
         state.theoryProgress.mi.test = true;
         saveTheoryProgress();
       }
 
-      const completedTitle = state.locale === "en" ? "Congratulations on completing the MI OARS Matcher Challenge!" : state.locale === "zh-CN" ? "恭喜完成 MI OARS 实战配对挑战！" : "恭喜完成 MI OARS 實戰配對挑戰！";
-      const completedDesc = state.locale === "en" 
-        ? `You successfully answered all 10 classic client resistance statements, accumulating <strong style="color:var(--accent-green); font-size:1.2rem;">${state.miGameScore}</strong> points! This shows you have mastered the spirit of MI and overcome the righting reflex.`
-        : `你成功解答了所有 10 大經典案主的矛盾衝突陳述，累積獲得了 <strong style="color:var(--accent-green); font-size:1.2rem;">${state.miGameScore}</strong> 分！這代表你已基本掌握了如何在就業輔導中克服「警報糾正反射」，並促成改變性談話。`;
+      // Milestone 7：徽章判定移入 evaluateAchievement()，只有真的達標才發。
+      // 舊版一律 checkAndUnlockAchievements("theory_explorer") —— 走到最後一題就給，
+      // 不看分數、不看另外兩個理論分頁，與徽章描述「完美通過」相矛盾。
+      checkAndUnlockAchievements("theory_explorer");
+
+      // 滿分由題庫計算，不寫死 100 —— Training Lead 增減題目時自動跟隨。
+      const maxScore = miDrillMaxScore(data.oars_game);
+      const ratio = maxScore > 0 ? state.miGameScore / maxScore : 0;
+      const questionCount = data.oars_game.length;
+
+      const completedTitle = state.locale === "en"
+        ? "MI OARS Matcher Challenge complete"
+        : state.locale === "zh-CN" ? "MI OARS 实战配对挑战完成" : "MI OARS 實戰配對挑戰完成";
+
+      // 據實陳述得分，不作未達標的掌握宣稱。全選說教型答案在舊版同樣顯示
+      // 「你已基本掌握」—— PRD v4「No Claim Without Evidence」禁止之列。
+      let verdict;
+      if (state.locale === "en") {
+        verdict = ratio >= 1
+          ? "You chose the strongest OARS response on every item."
+          : ratio >= 0.8
+          ? "Most items drew an OARS response; a few fell back on advice-giving."
+          : "Several items drew advice-giving rather than an OARS response — that is where the righting reflex shows up.";
+      } else {
+        verdict = ratio >= 1
+          ? "你在每一題都選中了最貼近 OARS 精神的回應。"
+          : ratio >= 0.8
+          ? "大部分題目你都選中了 OARS 回應，仍有幾題落回給建議。"
+          : "有幾題你選了說教／過早給建議的回應 —— 那正是「糾正反射」出現的位置。回顧那幾題的解說，比再走一次更有用。";
+      }
+
+      const completedDesc = state.locale === "en"
+        ? `You answered all ${questionCount} items and scored <strong style="color:var(--accent-green); font-size:1.2rem;">${state.miGameScore}</strong> / ${maxScore}. ${verdict}`
+        : `你完成了全部 ${questionCount} 題，得分 <strong style="color:var(--accent-green); font-size:1.2rem;">${state.miGameScore}</strong> / ${maxScore} 分。${verdict}`;
       const btnRetry = state.locale === "en" ? "Retry Challenge" : "重新挑戰";
       const btnBack = state.locale === "en" ? "Back to Study" : "回到自學理論";
 
+      // Game completed, render reset
       container.innerHTML = `
         <div class="glass-card text-center" style="padding:48px 24px; text-align:center;">
-          <div style="font-size:4rem; margin-bottom:16px;">🏆</div>
+          <div style="font-size:4rem; margin-bottom:16px;">${ratio >= 1 ? "🏆" : "📋"}</div>
           <h3 style="font-size:1.6rem; font-weight:800; color:var(--text-bright); margin-bottom:8px;">${completedTitle}</h3>
           <p style="color:var(--text-muted); max-width:520px; margin:0 auto 24px; line-height:1.5;">
             ${completedDesc}
@@ -487,21 +703,20 @@ export function renderMITab(container) {
         </div>
       `;
       document.getElementById("reset-mi-game-btn").addEventListener("click", () => {
-        AudioSynth.playClick();
         state.miGameScore = 0;
         state.miGameIndex = 0;
         renderMITab(container);
       });
       document.getElementById("mi-back-to-info-btn").addEventListener("click", () => {
-        AudioSynth.playClick();
         state.activeTheorySubTab = "info";
-        renderTheoryHub(container.parentNode.parentNode);
+        renderTheoryHub(container.parentNode.parentNode); // parent render
       });
       return;
     }
 
     container.innerHTML = `
       <div class="glass-card mi-game-container">
+        <!-- Progress and Score Bar -->
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span class="tag tag-amber" style="font-size:0.8rem; font-weight:800;">
             <i class="fa-solid fa-gamepad"></i> 挑戰關卡 ${state.miGameIndex + 1} / ${data.oars_game.length}
@@ -514,6 +729,7 @@ export function renderMITab(container) {
           </div>
         </div>
 
+        <!-- Case Statement Area -->
         <div class="case-quote-bubble">
           <div class="quote-label"><i class="fa-solid fa-user-injured"></i> 復康就業案主真實聲音：</div>
           <div class="quote-text">"${gameData.statement}"</div>
@@ -523,6 +739,7 @@ export function renderMITab(container) {
           <strong>小組共同研習挑戰：</strong>請選擇最符合 <b>動機式訪談 (MI) 的專業共情技巧</b>，並能最大化激發案主自主改變動機的回應（避開強加指責與說教反射）：
         </p>
 
+        <!-- Options Grid -->
         <div class="oars-grid">
           ${gameData.options.map((opt, idx) => `
             <div class="oars-option-card" data-idx="${idx}" style="perspective:1000px;">
@@ -551,18 +768,22 @@ export function renderMITab(container) {
       </div>
     `;
 
+    // Attach card click handlers
     const cards = container.querySelectorAll(".oars-option-card");
     const nextBtn = document.getElementById("mi-next-btn");
 
     cards.forEach(card => {
       card.addEventListener("click", (e) => {
+        // If already answered, ignore further clicks
         if (nextBtn.style.display === "inline-flex") return;
 
         const idx = parseInt(card.getAttribute("data-idx"));
         const option = gameData.options[idx];
         
+        // Calculate and add score
         state.miGameScore += option.score;
 
+        // If high score (>=8), trigger premium particle confetti burst from click point!
         if (option.score >= 8) {
           AudioSynth.playSuccess();
           triggerConfetti(e.clientX, e.clientY + window.scrollY);
@@ -570,6 +791,7 @@ export function renderMITab(container) {
           AudioSynth.playError();
         }
         
+        // Highlight selections and reveal feedback in HSL glows
         cards.forEach((c, i) => {
           const opt = gameData.options[i];
           const fb = c.querySelector(".feedback-mount");
@@ -589,19 +811,19 @@ export function renderMITab(container) {
           }
         });
 
+        // Show next button
         nextBtn.style.display = "inline-flex";
       });
     });
 
     nextBtn.addEventListener("click", () => {
-      AudioSynth.playClick();
       state.miGameIndex++;
       renderMITab(container);
     });
   }
 }
 
-// 2C. ICF Tab View (Biopsychosocial & Diagnostic Sandbox)
+// 2C. ICF Biopsychosocial Matrix View
 export function renderICFTab(container) {
   const data = MOCK_THEORY_DATA.icf;
   
@@ -636,14 +858,15 @@ export function renderICFTab(container) {
         </div>
       </div>
 
+      <!-- Detailed clinical framework explanation section -->
       <div class="glass-card" style="margin-top: 20px; padding: 20px;">
         <h4 style="color: var(--accent-cyan); font-weight: 800; font-size: 1.05rem; margin-bottom: 8px;">
           <i class="fa-solid fa-graduation-cap"></i> ${state.locale === "en" ? "ICF Biopsychosocial Framework in Vocational Rehabilitation" : "ICF 全人評估模型與職業復康臨床整合"}
         </h4>
         <p style="font-size: 0.85rem; color: var(--text-main); line-height: 1.6; margin-bottom: 12px;">
           ${state.locale === "en"
-            ? "The WHO ICF shifts focus from 'disability as a disease' to 'functioning as a biopsychosocial dynamic'. In vocational counseling, it acts as a diagnostic bridge:"
-            : "世界衛生組織的 ICF 徹底改變了傳統醫學模式，不再將殘疾僅視為「個人的疾病」，而是視為「生理-心理-社會」之間的動態平衡。在職業輔導中，它是評估的核心骨架："}
+            ? "The WHO ICF (International Classification of Functioning, Disability and Health) shifts focus from 'disability as a disease' to 'functioning as a biopsychosocial dynamic'. In vocational counseling, it acts as a diagnostic bridge:"
+            : "世界衛生組織的 ICF (國際功能、殘疾和健康分類) 徹底改變了傳統醫學模式，不再將殘疾僅視為「個人的疾病」，而是視為「生理-心理-社會」之間的動態平衡。在職業輔導中，它是評估的核心骨架："}
         </p>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 8px;">
           <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
@@ -652,8 +875,8 @@ export function renderICFTab(container) {
             </h5>
             <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
               ${state.locale === "en"
-                ? "ICF distinguishes between Capacity and Performance. If capacity is high but performance is low, environmental barriers are likely the cause."
-                : "ICF 區分了個人活動能力 (Capacity) 與社會參與表現 (Performance)。若能力高而表現低，說明環境存在阻礙，這正是復康同工需要攻堅的焦點。"}
+                ? "ICF distinguishes between <b>Capacity</b> (what a client can do in a standardized test room) and <b>Performance</b> (what they actually do in real life). If capacity is high but performance is low, environmental barriers (e.g. lack of ramp, employer bias) are likely the cause. Our job is to target and remove those barriers."
+                : "ICF 區分了<b>個人活動能力 (Capacity)</b>（如案主在標準治療室中單手可以打字）與<b>社會參與表現 (Performance)</b>（如案主在真實辦公室的表現）。若能力高而表現低，說明環境存在阻礙（如無障礙設施不足或僱主偏見），這正是復康同工需要攻堅的焦點。"}
             </p>
           </div>
           <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--card-border); border-radius: 8px; padding: 12px;">
@@ -662,8 +885,8 @@ export function renderICFTab(container) {
             </h5>
             <p style="font-size: 0.78rem; color: var(--text-muted); line-height: 1.4;">
               ${state.locale === "en"
-                ? "Environmental and personal factors can act as barriers or facilitators. E.g., HK government subsidy of up to $40,000 for job accommodation is a major facilitator."
-                : "環境與個人因素兼具雙重屬性。例如香港在職改裝資助最高4萬港元、復康巴士等即為強大的「環境促進因子」。"}
+                ? "Environmental and personal factors can act as barriers or facilitators. E.g., a HK government subsidy of up to $40,000 for job accommodation is a major facilitator. Leveraging facilitators (e.g. assistive technology, ERB courses) helps bridge the deficit in body structures."
+                : "環境與個人因素兼具雙重屬性。例如，香港在職改裝資助最高4萬港元、復康巴士等即為強大的「環境促進因子」。同工在撰寫 SOAP 計劃時，應積極調配促進因子來代償案主身體功能（如中風偏癱、聽力受損）帶來的局限。"}
             </p>
           </div>
         </div>
@@ -671,6 +894,7 @@ export function renderICFTab(container) {
     `;
     
   } else if (state.activeTheorySubTab === "flashcards") {
+    // 6 ICF core cards
     const icfCards = [
       {
         code: "s / b",
@@ -729,8 +953,9 @@ export function renderICFTab(container) {
         
         <div class="flashcard-deck">
           ${icfCards.map((card, idx) => `
-            <div class="card-3d-wrapper" onclick="this.classList.toggle('flipped')">
+            <div class="card-3d-wrapper">
               <div class="card-3d">
+                <!-- Front Side -->
                 <div class="card-front" style="border-left:4px solid var(--accent-cyan);">
                   <div class="card-front-title" style="color:var(--accent-cyan);">
                     <span style="font-size:0.65rem; background:rgba(6,182,212,0.15); border:1px solid rgba(6,182,212,0.3); padding:2px 6px; border-radius:4px; font-weight:800; font-family:monospace; margin-right:6px;">
@@ -746,16 +971,17 @@ export function renderICFTab(container) {
                     <i class="fa-solid fa-arrows-rotate"></i> 點擊翻看 SOAP 日誌技巧
                   </div>
                 </div>
+                <!-- Back Side -->
                 <div class="card-back" style="border-top: 3px solid var(--accent-cyan);">
                   <div class="card-back-title" style="color:var(--accent-cyan);">
-                    <i class="fa-solid fa-circle-info"></i> ${card.title}
+                    <i class="fa-solid fa-network-wired"></i> ${card.title} · SOAP 寫作
                   </div>
                   <div style="font-size:0.82rem; margin-bottom:8px; line-height:1.4; overflow-y:auto; flex-grow:1;">
-                    <strong style="color:var(--accent-green);"><i class="fa-solid fa-stethoscope"></i> 香港就業復康實務範例：</strong>
-                    <p style="color:var(--text-bright); font-weight:600; margin:4px 0 8px 0;">${card.hk_examples}</p>
+                    <strong style="color:var(--accent-purple);"><i class="fa-solid fa-file-pen"></i> SOAP 寫作應用指引：</strong>
+                    <p style="color:var(--text-bright); font-weight:600; margin:4px 0 8px 0;">${card.soap_usage}</p>
                     
-                    <strong style="color:var(--accent-purple);"><i class="fa-solid fa-clipboard-list"></i> 撰寫 SOAP 輔導日誌要點：</strong>
-                    <p style="color:var(--text-main); margin-top:4px;">${card.soap_usage}</p>
+                    <strong style="color:var(--accent-amber);"><i class="fa-solid fa-clipboard-list"></i> 歸類示例對照：</strong>
+                    <p style="color:var(--text-main); margin-top:4px;">${card.hk_examples}</p>
                   </div>
                   <div class="card-tap-hint">
                     <i class="fa-solid fa-arrows-rotate"></i> 點擊返回正面
@@ -767,44 +993,49 @@ export function renderICFTab(container) {
         </div>
       </div>
     `;
+    
   } else if (state.activeTheorySubTab === "test") {
-    // Gamified Interactive ICF Diagnostic Sandbox
-    const selectedCaseId = state.icfSandboxCaseId || state.cases[0].id;
-    const selectedCase = state.cases.find(c => c.id === selectedCaseId) || state.cases[0];
-
-    if (!state.icfSandboxFactors) {
+    // Dynamic Drag-and-Drop Diagnostic Sandbox (SSOT Compliant)
+    if (!state.icfSandboxCaseId) {
+      state.icfSandboxCaseId = (state.activeCase && state.activeCase.id) || state.cases[0].id;
+    }
+    const selectedCase = state.cases.find(c => c.id === state.icfSandboxCaseId) || state.cases[0];
+    
+    // Initialize stateful factors from single-source activeCase.icf_factors if not already populated
+    if (!state.icfSandboxFactors || state.icfSandboxFactorsCaseId !== selectedCase.id) {
       state.icfSandboxFactors = selectedCase.icf_factors.map((f, idx) => ({
-        id: `factor-${idx}`,
+        id: `icf-factor-${idx}`,
         text: f.text,
         type: f.type,
         mappedZone: null
-      }));
+      })).sort(() => Math.random() - 0.5); // shuffle
       state.icfSandboxScore = 0;
-      state.icfSandboxStatus = state.locale === "en" 
-        ? `Please drag or click the features on the left into the correct ICF biopsychosocial assessment dimension.`
-        : `請將左側案主【${selectedCase.name}】的背景特徵，分類拖放或吸附至右側對應的 ICF 生物心理社會維度中。`;
+      state.icfSandboxStatus = "就業研討實驗室就緒。請將左側案主因子標籤，分類拖放到右側正確的 ICF 六大格子中。";
       state.icfSandboxStatusType = "info";
+      state.icfSandboxFactorsCaseId = selectedCase.id;
+      state.icfSandboxSelectedTouchId = null;
     }
 
     const unmapped = state.icfSandboxFactors.filter(f => f.mappedZone === null);
-    const isCompleted = unmapped.length === 0;
+    const isCompleted = state.icfSandboxFactors.every(f => f.mappedZone !== null);
 
     container.innerHTML = `
-      <div class="glass-card" style="display:flex; flex-direction:column; gap:16px;">
-        <!-- Top Toolbar: Case Selector & Live Score -->
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid var(--card-border); padding-bottom:12px;">
+      <div class="glass-card" style="display:flex; flex-direction:column; gap:20px;">
+        <!-- Header & Case selection -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom: 1px solid var(--card-border); padding-bottom: 12px;">
           <div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span class="tag tag-cyan" style="font-size:0.75rem; font-weight:800;">
-                <i class="fa-solid fa-vial"></i> ICF 實務互動診斷沙盒 (Interactive Sandbox)
-              </span>
-              <select id="icf-case-selector" style="background:var(--nested-bg-darkest); color:var(--text-bright); border:1px solid var(--card-border); border-radius:6px; padding:4px 8px; font-size:0.8rem; outline:none;">
+            <h3 style="font-size:1.25rem; font-weight:800; color:var(--text-bright); display:flex; align-items:center; gap:8px;">
+              <i class="fa-solid fa-network-wired" style="color:var(--accent-cyan);"></i> ICF 職業復康診斷實戰沙盒 (Diagnostic Sandbox)
+            </h3>
+            <div style="display:flex; align-items:center; gap:8px; margin-top:6px;">
+              <span style="font-size:0.85rem; color:var(--text-muted); font-weight:600;">選擇模擬案主：</span>
+              <select id="icf-case-selector" class="glass-select" style="background: var(--nested-bg-darkest); border:1px solid var(--card-border); border-radius:6px; color:var(--text-bright); padding:4px 8px; font-size:0.82rem; cursor:pointer;">
                 ${state.cases.map(c => `
-                  <option value="${c.id}" ${c.id === selectedCase.id ? 'selected' : ''}>${c.name} (${c.gender}性，${c.age}歲，${state.locale === 'en' ? c.previous_job : (c.previous_job_zh || c.previous_job)})</option>
+                  <option value="${escHtml(c.id)}" ${c.id === selectedCase.id ? 'selected' : ''}>${escHtml(c.name)} (${escHtml(c.gender)}性，${escHtml(c.age)}歲，${escHtml(state.locale === 'en' ? c.previous_job : (c.previous_job_zh || c.previous_job))})</option>
                 `).join("")}
               </select>
             </div>
-            <p style="font-size:0.8rem; color:var(--text-muted); margin-top:6px;">當前案主特徵：${selectedCase.gender}性，${selectedCase.age}歲，${state.locale === 'en' ? selectedCase.previous_job : (selectedCase.previous_job_zh || selectedCase.previous_job)}</p>
+            <p style="font-size:0.8rem; color:var(--text-muted); margin-top:6px;">當前案主特徵：${escHtml(selectedCase.gender)}性，${escHtml(selectedCase.age)}歲，${escHtml(state.locale === 'en' ? selectedCase.previous_job : (selectedCase.previous_job_zh || selectedCase.previous_job))}</p>
           </div>
           
           <div style="display:flex; align-items:center; gap:12px;">
@@ -834,17 +1065,20 @@ export function renderICFTab(container) {
         </div>
 
         ${isCompleted ? `
+          <!-- Victory panel -->
           <div style="text-align:center; padding:40px; background:linear-gradient(135deg, rgba(6,182,212,0.06) 0%, rgba(124,58,237,0.06) 100%); border-radius:12px; border:1px solid rgba(6,182,212,0.2);">
             <div style="font-size:3.5rem; margin-bottom:16px;">🏆</div>
             <h4 style="font-size:1.4rem; font-weight:800; color:var(--text-bright); margin-bottom:8px;">完美達成全人 biopsychosocial 職業診斷！</h4>
             <p style="font-size:0.88rem; color:var(--text-muted); max-width:560px; margin:0 auto 20px; line-height:1.5;">
-              你已將案主 ${selectedCase.name} 的所有背景特徵因子 100% 精確地分類到 ICF 六大評估維度中。這對你編寫 SOAP 日誌的 Assessment 部分以及在模擬諮商中調配資源至關重要！
+              你已將案主 ${escHtml(selectedCase.name)} 的所有背景特徵因子 100% 精確地分類到 ICF 六大評估維度中。這對你編寫 SOAP 日誌的 Assessment 部分以及在模擬諮商中調配資源至關重要！
             </p>
             <button class="btn btn-primary" id="btn-restart-sandbox"><i class="fa-solid fa-arrows-rotate"></i> 重新模擬評估</button>
           </div>
         ` : `
+          <!-- Interactive Drag Matrix Playground -->
           <div class="icf-interactive-board">
             
+            <!-- Left: Factors Pool -->
             <div class="glass-card" style="display:flex; flex-direction:column; gap:10px; max-height: 520px; overflow-y: auto;">
               <h4 style="font-size:0.92rem; font-weight:800; color:var(--text-bright); border-bottom:1px solid var(--card-border); padding-bottom:6px; margin-bottom:4px;">
                 待分類特徵因子 (${unmapped.length} 個)
@@ -861,15 +1095,17 @@ export function renderICFTab(container) {
                        id="${f.id}" 
                        data-type="${f.type}" 
                        style="font-size:0.82rem; cursor: grab; padding:10px 12px;">
-                    <i class="fa-solid fa-grip-vertical" style="color:var(--text-muted); margin-right:6px;"></i> ${f.text}
+                    <i class="fa-solid fa-grip-vertical" style="color:var(--text-muted); margin-right:6px;"></i> ${escHtml(f.text)}
                   </div>
                 `).join("")}
               </div>
             </div>
 
+            <!-- Right: ICF Matrix zones -->
             <div style="display:flex; flex-direction:column; gap:16px;">
               <div class="icf-matrix-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px;">
                 
+                <!-- Zone 1: Health Condition -->
                 <div class="glass-card icf-drop-zone" data-zone="health_condition" style="min-height:150px; padding:12px;">
                   <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-rose); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-notes-medical"></i> 健康狀況
@@ -877,12 +1113,13 @@ export function renderICFTab(container) {
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
                     ${state.icfSandboxFactors.filter(f => f.mappedZone === 'health_condition').map(f => `
                       <span class="spring-snapped" style="font-size:0.75rem; background:rgba(244,63,94,0.08); border:1px solid rgba(244,63,94,0.25); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
-                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${f.text}
+                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${escHtml(f.text)}
                       </span>
                     `).join("")}
                   </div>
                 </div>
 
+                <!-- Zone 2: Body Functions -->
                 <div class="glass-card icf-drop-zone" data-zone="body_functions" style="min-height:150px; padding:12px;">
                   <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-purple); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-stethoscope"></i> 身體功能與結構
@@ -890,12 +1127,13 @@ export function renderICFTab(container) {
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
                     ${state.icfSandboxFactors.filter(f => f.mappedZone === 'body_functions').map(f => `
                       <span class="spring-snapped" style="font-size:0.75rem; background:rgba(124,58,237,0.08); border:1px solid rgba(124,58,237,0.25); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
-                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${f.text}
+                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${escHtml(f.text)}
                       </span>
                     `).join("")}
                   </div>
                 </div>
 
+                <!-- Zone 3: Activities -->
                 <div class="glass-card icf-drop-zone" data-zone="activities" style="min-height:150px; padding:12px;">
                   <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-cyan); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-wheelchair"></i> 個人活動 (Capacity)
@@ -903,12 +1141,13 @@ export function renderICFTab(container) {
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
                     ${state.icfSandboxFactors.filter(f => f.mappedZone === 'activities').map(f => `
                       <span class="spring-snapped" style="font-size:0.75rem; background:rgba(6,182,212,0.08); border:1px solid rgba(6,182,212,0.25); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
-                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${f.text}
+                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${escHtml(f.text)}
                       </span>
                     `).join("")}
                   </div>
                 </div>
 
+                <!-- Zone 4: Participation -->
                 <div class="glass-card icf-drop-zone" data-zone="participation" style="min-height:150px; padding:12px;">
                   <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-green); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
                     <i class="fa-solid fa-briefcase"></i> 社會參與 (Performance)
@@ -916,33 +1155,35 @@ export function renderICFTab(container) {
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
                     ${state.icfSandboxFactors.filter(f => f.mappedZone === 'participation').map(f => `
                       <span class="spring-snapped" style="font-size:0.75rem; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
-                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${f.text}
+                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${escHtml(f.text)}
                       </span>
                     `).join("")}
                   </div>
                 </div>
 
+                <!-- Zone 5: Environmental Factors -->
                 <div class="glass-card icf-drop-zone" data-zone="environmental_factors" style="min-height:150px; padding:12px;">
                   <h4 style="font-size:0.85rem; font-weight:800; color:var(--accent-amber); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
-                    <i class="fa-solid fa-building-columns"></i> 環境因素
+                    <i class="fa-solid fa-building-columns"></i> 環境因素 (促進/阻礙)
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
                     ${state.icfSandboxFactors.filter(f => f.mappedZone === 'environmental_factors').map(f => `
                       <span class="spring-snapped" style="font-size:0.75rem; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.25); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
-                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${f.text}
+                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${escHtml(f.text)}
                       </span>
                     `).join("")}
                   </div>
                 </div>
 
+                <!-- Zone 6: Personal Factors -->
                 <div class="glass-card icf-drop-zone" data-zone="personal_factors" style="min-height:150px; padding:12px;">
                   <h4 style="font-size:0.85rem; font-weight:800; color:var(--text-muted); border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:6px; margin-bottom:8px;">
-                    <i class="fa-solid fa-user"></i> 個人因素
+                    <i class="fa-solid fa-user"></i> 個人背景因素
                   </h4>
                   <div class="zone-mount-point" style="display:flex; flex-direction:column; gap:6px;">
                     ${state.icfSandboxFactors.filter(f => f.mappedZone === 'personal_factors').map(f => `
                       <span class="spring-snapped" style="font-size:0.75rem; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.15); border-radius:4px; padding:4px 8px; color:var(--text-bright);">
-                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${f.text}
+                        <i class="fa-solid fa-circle-check" style="color:var(--accent-green);"></i> ${escHtml(f.text)}
                       </span>
                     `).join("")}
                   </div>
@@ -956,48 +1197,49 @@ export function renderICFTab(container) {
       </div>
     `;
 
+    // Attach Case Selector Event
     const caseSelector = document.getElementById("icf-case-selector");
     if (caseSelector) {
       caseSelector.addEventListener("change", (e) => {
-        AudioSynth.playClick();
         state.icfSandboxCaseId = e.target.value;
-        state.icfSandboxFactors = null;
+        state.icfSandboxFactors = null; // force reload factors
         renderICFTab(container);
       });
     }
 
+    // Attach Reset Event
     document.getElementById("reset-icf-sandbox-btn").addEventListener("click", () => {
-      AudioSynth.playClick();
       state.icfSandboxFactors = null;
       renderICFTab(container);
     });
 
     if (isCompleted) {
       document.getElementById("btn-restart-sandbox").addEventListener("click", () => {
-        AudioSynth.playClick();
         state.icfSandboxFactors = null;
         renderICFTab(container);
       });
       return;
     }
 
+    // Attach Drag and Drop Events
     const factorCards = container.querySelectorAll(".icf-source-factor");
     const zones = container.querySelectorAll(".icf-drop-zone");
 
     factorCards.forEach(card => {
       card.addEventListener("dragstart", (e) => {
         e.dataTransfer.setData("text/plain", card.id);
+        // Clear touch selections if dragging
         state.icfSandboxSelectedTouchId = null;
       });
 
+      // Mobile Touch click select
       card.addEventListener("click", () => {
-        AudioSynth.playClick();
         if (state.icfSandboxSelectedTouchId === card.id) {
           state.icfSandboxSelectedTouchId = null;
         } else {
           state.icfSandboxSelectedTouchId = card.id;
         }
-        renderICFTab(container);
+        renderICFTab(container); // visual state re-render
       });
     });
 
@@ -1019,11 +1261,12 @@ export function renderICFTab(container) {
         evaluateICFSandboxMatch(factorId, zoneType, zone, container, e.clientX, e.clientY);
       });
 
+      // Click zone fallback for touch/hybrid controls
       zone.addEventListener("click", (e) => {
         if (state.icfSandboxSelectedTouchId) {
           const factorId = state.icfSandboxSelectedTouchId;
           const zoneType = zone.getAttribute("data-zone");
-          state.icfSandboxSelectedTouchId = null;
+          state.icfSandboxSelectedTouchId = null; // consume
           evaluateICFSandboxMatch(factorId, zoneType, zone, container, e.clientX, e.clientY);
         }
       });
@@ -1031,14 +1274,17 @@ export function renderICFTab(container) {
   }
 }
 
+// Unified ICF Drop Match Checker & Evaluator
 export function evaluateICFSandboxMatch(factorId, zoneType, zoneEl, container, clientX, clientY) {
   const factor = state.icfSandboxFactors.find(f => f.id === factorId);
   if (!factor) return;
 
   if (factor.type === zoneType) {
+    // CORRECT MATCH
     factor.mappedZone = zoneType;
     state.icfSandboxScore += 10;
     
+    // AI supervisor detailed encouraging logic review
     let feedback = "";
     if (factor.type === "health_condition") feedback = "這是醫療上的臨床病理診斷，它是整個 biopsychosocial 復康矩陣的起點。";
     else if (factor.type === "body_functions") feedback = "這是具體的生理結構與功能的受損（包括疼痛）。它會直接對個人的任務執行（活動）帶來阻力。";
@@ -1047,14 +1293,15 @@ export function evaluateICFSandboxMatch(factorId, zoneType, zoneEl, container, c
     else if (factor.type === "environmental_factors") feedback = "環境因素包含物理環境、改裝補貼、以及僱主對殘疾人士的態度。這是我們進行合理便利（Reasonable Accommodation）的最佳抓手。";
     else if (factor.type === "personal_factors") feedback = "案主的個人背景特性（如年齡、學歷、價值觀）並非健康問題，但卻是我們激發其改變動機的最佳切入點。";
 
-    state.icfSandboxStatus = `【精準分類！】『${factor.text}』百分之百屬於『${getICFCategoryChineseName(zoneType)}』。${feedback}`;
+    state.icfSandboxStatus = `【精準分類！】『${escHtml(factor.text)}』百分之百屬於『${getICFCategoryChineseName(zoneType)}』。${feedback}`;
     state.icfSandboxStatusType = "success";
 
-    AudioSynth.playSuccess();
+    // Play spectacular particle burst!
     const targetX = clientX || window.innerWidth / 2;
     const targetY = clientY || window.innerHeight / 2;
     triggerConfetti(targetX, targetY + window.scrollY);
 
+    // If sandbox completed, send high level AI supervision report
     if (state.icfSandboxFactors.every(f => f.mappedZone !== null)) {
       const selectedCase = state.activeCase || state.cases[0];
       if (state.theoryProgress) {
@@ -1062,18 +1309,17 @@ export function evaluateICFSandboxMatch(factorId, zoneType, zoneEl, container, c
         saveTheoryProgress();
       }
       state.icfSandboxStatus = state.locale === "en"
-        ? `【Mission Accomplished!】 Congratulations on completing the biopsychosocial diagnosis for ${selectedCase.name}!`
+        ? `【Mission Accomplished!】 Congratulations on completing the biopsychosocial diagnosis for ${escHtml(selectedCase.name)}!`
         : state.locale === "zh-CN"
-        ? `【大功告成！】恭喜同工完成${selectedCase.name}的全人 biopsychosocial 职业复康诊断！`
-        : `【大功告成！】恭喜同工完成${selectedCase.name}的全人 biopsychosocial 職業復康診斷！`;
-      checkAndUnlockAchievements("icf_expert");
-      AudioSynth.playUnlock();
+        ? `【大功告成！】恭喜同工完成${escHtml(selectedCase.name)}的全人 biopsychosocial 职业复康诊断！`
+        : `【大功告成！】恭喜同工完成${escHtml(selectedCase.name)}的全人 biopsychosocial 職業復康診斷！`;
     }
 
     renderICFTab(container);
   } else {
+    // INCORRECT MATCH
+    // Shaking neon red alert warning
     zoneEl.classList.add("shake-warning");
-    AudioSynth.playError();
     setTimeout(() => zoneEl.classList.remove("shake-warning"), 550);
 
     let hint = "";
@@ -1084,13 +1330,14 @@ export function evaluateICFSandboxMatch(factorId, zoneType, zoneEl, container, c
     else if (factor.type === "environmental_factors") hint = "這關乎外界環境的影響，如無障礙通道、僱主的態度、或是培訓局的課程和津貼支持。";
     else if (factor.type === "personal_factors") hint = "這屬於案主個人的背景特性、過往工作年資、或其對特定事物的內在信念與焦慮。";
 
-    state.icfSandboxStatus = `【診斷校正提示】同工，『${factor.text}』不能歸入『${getICFCategoryChineseName(zoneType)}』中。提示：${hint}請重新審視並再次嘗試！`;
+    state.icfSandboxStatus = `【診斷校正提示】同工，『${escHtml(factor.text)}』不能歸入『${getICFCategoryChineseName(zoneType)}』中。提示：${hint}請重新審視並再次嘗試！`;
     state.icfSandboxStatusType = "error";
 
-    renderICFTab(container);
+    renderICFTab(container); // refresh status banner
   }
 }
 
+// Helpers for ICF names
 export function getICFCategoryChineseName(category) {
   if (category === "health_condition") return "健康狀況";
   if (category === "body_functions") return "身體功能與結構";
@@ -1100,3 +1347,7 @@ export function getICFCategoryChineseName(category) {
   if (category === "personal_factors") return "個人因素";
   return category;
 }
+
+/* ==========================================================================
+   View 3: Case Arena (Catalog & Generator)
+   ========================================================================== */

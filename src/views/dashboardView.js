@@ -1,21 +1,21 @@
-// RehabCounselor AI - Dashboard View Component
-
-import { state, t, saveTheoryProgress } from "../core/state.js";
+// RehabCounselor AI - Counselor Training Dashboard View
 import { MOCK_MOTIVATIONAL_QUOTES } from "../data/mockData.js";
-import { renderAchievementsWall } from "./settingsView.js";
+import { escHtml } from "../utils/sanitize.js";
+import { state, t } from "../core/state.js";
+import { computeCounselorRecord, radarPolygonPoints, practiceSupportNoticeHTML } from "../core/record.js";
+import { renderAchievementsWall } from "../core/achievements.js";
+import { startRoleplaySession } from "./roleplayView.js";
 
-export function renderDashboard(container, startRoleplaySessionCallback, switchViewCallback) {
+export function renderDashboard(container) {
+  // 核心安全修復：加載儀表板時主動清理舊的金句定時器，防止定時器多重疊加及記憶體洩漏
   if (state.quoteIntervalId) {
     clearInterval(state.quoteIntervalId);
     state.quoteIntervalId = null;
   }
 
-  let historySessions = [];
-  try {
-    historySessions = JSON.parse(localStorage.getItem("rehab_sessions_history")) || [];
-  } catch (e) {
-    historySessions = [];
-  }
+  // Calculate dynamic stats
+  // ADR-0005：改讀記憶體副本（開機時由 hydrateVault() 從 IndexedDB 載入）
+  const historySessions = state.historySessions;
 
   let completedModules = 0;
   if (state.theoryProgress) {
@@ -29,28 +29,32 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
   }
   const progressPercent = Math.round((completedModules / 9) * 100);
 
-  const turnsCount = historySessions.reduce((acc, s) => acc + (s.history ? s.history.filter(h => h.role === 'user').length : 0), 0);
-  const turnsPercent = Math.min(100, Math.round(turnsCount / 50 * 100));
+  // Milestone 7：所有關於同工的衍生數字統一由 computeCounselorRecord() 推導。
+  const record = computeCounselorRecord(historySessions);
+  const turnsCount = record.userTurns;
+  const turnsPercent = Math.min(100, Math.round(turnsCount / 50 * 100)); // Target 50 turns
 
-  let avgScore = 0;
-  let beatsPercent = 0;
-  if (historySessions.length > 0) {
-    const sum = historySessions.reduce((acc, s) => {
-      const avg = Math.round((s.report.scores.empathy + s.report.scores.changeTalk + s.report.scores.actFlexibility + s.report.scores.icfAccuracy + s.report.scores.actionPlanning) / 5);
-      return acc + avg;
-    }, 0);
-    avgScore = Math.round(sum / historySessions.length);
-    beatsPercent = Math.min(99, Math.round(avgScore * 1.1 - 5));
-    if (beatsPercent < 0) beatsPercent = 0;
-  }
+  // D20(a)：舊版以 historySessions.length > 0 開關平均分卡，保險箱裡只有離線示範
+  // 面談時 avgScore 為 0 而條件為真 → 顯示「0分」。正確答案是「尚未評估」。
+  const hasRadarData = record.radarAverage !== null;
+  const avgScore = record.radarAverage;
+  // 縮影雷達的格線半徑為 80（viewBox 200×200），與分析頁共用同一條座標公式。
+  const miniRadarPoints = radarPolygonPoints(record.radar, 80);
 
   const localizedProgressVal = t("dashboard_progress_val").replace("{completed}", completedModules);
   const localizedHoursVal = t("dashboard_hours_val").replace("{turns}", turnsCount);
-  const localizedAccuracyVal = historySessions.length > 0
+  const localizedAccuracyVal = hasRadarData
     ? t("dashboard_accuracy_val").replace("{score}", avgScore)
     : t("dashboard_accuracy_val_empty");
 
+  const categoryNameMap = {
+    act: "接納承諾療法 (ACT)",
+    mi: "動機式訪談法 (MI)",
+    icf: "全人復康矩陣 (ICF)"
+  };
+
   container.innerHTML = `
+    <!-- Option A: 同工金句激勵牆 -->
     <div class="glass-card quote-carousel-container" style="margin-bottom: 24px; padding: 12px 20px; overflow: hidden; display: flex; align-items: center; gap: 12px;">
       <div style="background: rgba(124, 58, 237, 0.12); border: 1px solid rgba(124,58,237,0.3); color: #a78bfa; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 0.8rem; text-transform: uppercase; white-space: nowrap; display:flex; align-items:center; gap:6px;">
         <i class="fa-solid fa-lightbulb"></i> ${state.locale === "en" ? "Mantra" : "同工金句"}
@@ -62,6 +66,7 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
       </div>
     </div>
 
+    <!-- Base: 培訓駕駛艙數據面板 -->
     <div class="metrics-grid" style="margin-bottom: 24px;">
       <div class="glass-card metric-card" style="display:flex; align-items:center; padding:16px;">
         <div style="position: relative; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -95,9 +100,9 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
         <div style="position: relative; width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
           <svg width="50" height="50" viewBox="0 0 36 36" style="transform: rotate(-90deg);">
             <circle cx="18" cy="18" r="16" fill="none" stroke="var(--illustration-line-faint)" stroke-width="3"/>
-            <circle cx="18" cy="18" r="16" fill="none" stroke="var(--accent-green)" stroke-width="3" stroke-dasharray="${historySessions.length > 0 ? avgScore : 0}, 100" stroke-linecap="round"/>
+            <circle cx="18" cy="18" r="16" fill="none" stroke="var(--accent-green)" stroke-width="3" stroke-dasharray="${hasRadarData ? avgScore : 0}, 100" stroke-linecap="round"/>
           </svg>
-          <span style="position: absolute; font-size: 0.72rem; font-weight: 800; color: var(--text-bright);">${historySessions.length > 0 ? avgScore + '分' : '—'}</span>
+          <span style="position: absolute; font-size: 0.72rem; font-weight: 800; color: var(--text-bright);">${hasRadarData ? avgScore + '分' : '—'}</span>
         </div>
         <div class="metric-info" style="margin-left: 14px;">
           <h4 style="font-size:0.75rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px;">${t("dashboard_accuracy_title")}</h4>
@@ -123,8 +128,11 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
       </div>
     </div>
 
+    <!-- Main Two-Column Layout Grid -->
     <div class="grid-2col">
+      <!-- Left Column (Star Case Dossier & Option C Mystery Box) -->
       <div style="display: flex; flex-direction: column; gap: 24px; min-height:0;">
+        <!-- 本日星級推薦個案 -->
         <div class="glass-card" style="display: flex; flex-direction: column; gap: 16px;">
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-bright); display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-star" style="color: var(--accent-amber);"></i> ${t("star_case_title")}
@@ -132,6 +140,7 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
           <p style="color: var(--text-muted); font-size: 0.85rem;">${t("star_case_desc")}</p>
           
           <div style="background: var(--nested-bg-medium); border-radius: 12px; padding: 20px; border: 1px solid var(--card-border); position:relative; overflow:hidden;">
+            <!-- Subtle sci-fi grid overlay for Star Case -->
             <div style="position:absolute; top:0; left:0; right:0; bottom:0; background:radial-gradient(circle at top right, rgba(124,58,237,0.06), transparent); pointer-events:none;"></div>
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
               <span class="tag tag-purple">${state.locale === "en" ? "Conflict & Anxiety Handling" : "情緒矛盾與焦慮處理"}</span>
@@ -153,6 +162,7 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
           </div>
         </div>
 
+        <!-- Option C: 隨機挑戰盲盒 -->
         <div class="glass-card" style="display: flex; flex-direction: column; gap: 12px; position:relative; overflow:hidden;">
           <div style="position:absolute; top:-30%; right:-20%; width:120px; height:120px; border-radius:50%; background:var(--accent-purple); filter:blur(40px); opacity:0.18; pointer-events:none;"></div>
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-bright); display: flex; align-items: center; gap: 8px;">
@@ -172,7 +182,9 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
         </div>
       </div>
 
+      <!-- Right Column (Option B Radar & Checklist) -->
       <div style="display: flex; flex-direction: column; gap: 24px; min-height:0;">
+        <!-- Option B: 個人能力值雷達圖縮影 -->
         <div class="glass-card mini-radar-card" style="display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; min-height:0;">
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-bright); align-self: flex-start; display: flex; align-items: center; gap: 8px; width:100%;">
             <i class="fa-solid fa-compass" style="color: var(--accent-cyan);"></i> ${t("mini_radar_title")}
@@ -185,20 +197,37 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
             <circle cx="100" cy="100" r="80" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1.5"/>
             <circle cx="100" cy="100" r="50" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1.5"/>
             <circle cx="100" cy="100" r="20" fill="none" stroke="var(--illustration-line-faint)" stroke-width="1.5"/>
+            
             <line x1="100" y1="100" x2="100" y2="20" stroke="var(--illustration-line)" stroke-width="1"/>
             <line x1="100" y1="100" x2="176" y2="76" stroke="var(--illustration-line)" stroke-width="1"/>
             <line x1="100" y1="100" x2="147" y2="165" stroke="var(--illustration-line)" stroke-width="1"/>
             <line x1="100" y1="100" x2="53" y2="165" stroke="var(--illustration-line)" stroke-width="1"/>
             <line x1="100" y1="100" x2="24" y2="76" stroke="var(--illustration-line)" stroke-width="1"/>
-            <polygon points="100,50 160,82 135,140 70,140 45,82" fill="rgba(6, 182, 212, 0.2)" stroke="var(--accent-cyan)" stroke-width="2.5"/>
+
+            <!-- Milestone 7：多邊形由同工自己的已評估面談推導。舊版此處是一組寫死的
+                 座標 "100,50 160,82 …"，零場面談也照畫，是對同工能力的無據宣稱。 -->
+            ${miniRadarPoints
+              ? `<polygon points="${miniRadarPoints}" fill="rgba(6, 182, 212, 0.2)" stroke="var(--accent-cyan)" stroke-width="2.5"/>`
+              : ""}
           </svg>
-          
-          <div style="display:flex; justify-content:space-between; width:100%; font-size:0.75rem; color:var(--text-muted); border-top: 1px solid var(--card-border); padding-top:10px;">
-            <span>💡 ${state.locale === "en" ? "Empathy" : "聽力共情"}：<strong>${state.locale === "en" ? "Excellent (A)" : "極佳 (A)"}</strong></span>
-            <span>⚡ ${state.locale === "en" ? "Commitment Action" : "承諾行動引導"}：<strong>${state.locale === "en" ? "Good (B+)" : "優良 (B+)"}</strong></span>
+
+          <div style="width:100%; font-size:0.75rem; color:var(--text-muted); border-top: 1px solid var(--card-border); padding-top:10px;">
+            ${record.radar
+              ? `<div style="display:flex; justify-content:space-between; gap:8px;">
+                   <span>💡 ${state.locale === "en" ? "Empathy" : "傾聽共情"}：<strong style="color:var(--text-bright);">${record.radar.empathy} ${state.locale === "en" ? "" : "分"}</strong></span>
+                   <span>⚡ ${state.locale === "en" ? "Commitment Action" : "承諾行動"}：<strong style="color:var(--text-bright);">${record.radar.action} ${state.locale === "en" ? "" : "分"}</strong></span>
+                 </div>
+                 <div style="margin-top:6px; font-size:0.7rem;">
+                   ${state.locale === "en" ? `Averaged from ${record.evaluatedCount} evaluated session(s).` : `來自你 ${record.evaluatedCount} 場已評估面談的平均。`}
+                 </div>`
+              : `<div style="text-align:center; padding:2px 0;">
+                   ${state.locale === "en" ? "No evaluated sessions yet." : "尚無已評估的面談紀錄。"}
+                 </div>`}
           </div>
+          ${record.radar ? practiceSupportNoticeHTML() : ""}
         </div>
 
+        <!-- 真實自學與實戰進度清單 (Checklist) -->
         <div class="glass-card" style="display: flex; flex-direction: column; gap: 16px;">
           <h3 style="font-size: 1.15rem; font-weight: 800; color: var(--text-bright); display: flex; align-items: center; gap: 8px;">
             <i class="fa-solid fa-list-check" style="color: var(--accent-cyan);"></i> ${t("self_study_checklist_title")}
@@ -207,6 +236,7 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
             ${t("self_study_checklist_desc")}
           </p>
           <div style="display: flex; flex-direction: column; gap: 10px;">
+            <!-- ACT -->
             <div style="background: var(--nested-bg-light); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <span style="font-weight:700; font-size:0.85rem; color:var(--accent-purple);">${state.locale === "en" ? "Acceptance Commitment (ACT)" : "接納承諾療法 (ACT)"}</span>
@@ -220,6 +250,7 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
                 <span><i class="fa-solid ${state.theoryProgress.act.test ? 'fa-circle-check' : 'fa-circle'}" style="color:${state.theoryProgress.act.test ? 'var(--accent-green)' : 'var(--text-muted)'};"></i> ${t("self_study_item_test")}</span>
               </div>
             </div>
+            <!-- MI -->
             <div style="background: var(--nested-bg-light); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <span style="font-weight:700; font-size:0.85rem; color:var(--accent-amber);">${state.locale === "en" ? "Motivational Interviewing (MI)" : "動機式訪談法 (MI)"}</span>
@@ -233,6 +264,7 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
                 <span><i class="fa-solid ${state.theoryProgress.mi.test ? 'fa-circle-check' : 'fa-circle'}" style="color:${state.theoryProgress.mi.test ? 'var(--accent-green)' : 'var(--text-muted)'};"></i> ${t("self_study_item_test")}</span>
               </div>
             </div>
+            <!-- ICF -->
             <div style="background: var(--nested-bg-light); border: 1px solid var(--card-border); border-radius: 8px; padding: 10px 14px;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <span style="font-weight:700; font-size:0.85rem; color:var(--accent-cyan);">${state.locale === "en" ? "Functioning & Disability (ICF)" : "全人復康矩陣 (ICF)"}</span>
@@ -251,10 +283,13 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
       </div>
     </div>
 
+    <!-- Achievement Wall (Phase 4) -->
     ${renderAchievementsWall()}
   `;
 
+  // Quote Carousel Interval
   let quoteIdx = 0;
+  const quoteTextEl = document.getElementById("quote-carousel-text");
   state.quoteIntervalId = setInterval(() => {
     const activeTextEl = document.getElementById("quote-carousel-text");
     if (!activeTextEl) {
@@ -270,6 +305,7 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
     }, 500);
   }, 5000);
 
+  // Mystery Box Logic
   const mysteryTrigger = document.getElementById("mystery-box-trigger-area");
   if (mysteryTrigger) {
     mysteryTrigger.addEventListener("click", () => {
@@ -289,32 +325,44 @@ export function renderDashboard(container, startRoleplaySessionCallback, switchV
       const randomMod = modifiers[Math.floor(Math.random() * modifiers.length)];
       
       setTimeout(() => {
-        mysteryVisual.innerHTML = randomCase.avatar;
-        mysteryTitle.innerHTML = `${randomCase.name} <span class="tag tag-rose" style="font-size:0.65rem; padding:1px 5px; margin-left:4px; font-weight:700;">${randomMod.name}</span>`;
+        mysteryVisual.textContent = randomCase.avatar || "👤";
+        mysteryTitle.innerHTML = `${escHtml(randomCase.name)} <span class="tag tag-rose" style="font-size:0.65rem; padding:1px 5px; margin-left:4px; font-weight:700;">${randomMod.name}</span>`;
         mysterySubtitle.innerHTML = `<span style="color:var(--accent-cyan); font-weight:700; font-size:0.72rem; animation: pulse-glow 1s infinite alternate;">正在合成情境，1.2秒後開啟輔導...</span>`;
         
+        // 核心安全修復：將轉場定時器 ID 保存，允許 switchView 主動清除以阻止導航劫持
         state.mysteryTimeoutId = setTimeout(() => {
           const customSessionCase = { ...randomCase };
           customSessionCase.name = `${randomCase.name}${randomMod.suffix}`;
           customSessionCase.initial_dialogue = `${randomCase.initial_dialogue} 【系統提示：此時案主正處於 ${randomMod.name}，情緒很不穩定。】`;
           
-          if (typeof startRoleplaySessionCallback === "function") {
-            startRoleplaySessionCallback(customSessionCase);
-          }
-          state.mysteryTimeoutId = null;
+          startRoleplaySession(customSessionCase);
+          state.mysteryTimeoutId = null; // 轉場完成，清空狀態
         }, 1200);
       }, 400);
     });
   }
 
+  // Attach button triggers
   const caseBtn = document.getElementById("dash-start-case-btn");
   if (caseBtn) {
     caseBtn.addEventListener("click", () => {
       const caseId = caseBtn.getAttribute("data-case");
       const matched = state.cases.find(c => c.id === caseId);
-      if (matched && typeof startRoleplaySessionCallback === "function") {
-        startRoleplaySessionCallback(matched);
+      if (matched) {
+        startRoleplaySession(matched);
       }
     });
   }
+
+  const learnBtn = document.getElementById("dash-learn-btn");
+  if (learnBtn) {
+    learnBtn.addEventListener("click", () => {
+      const theoryLink = document.querySelector('.nav-item[data-target="theory"]');
+      if (theoryLink) theoryLink.click();
+    });
+  }
 }
+
+/* ==========================================================================
+   Helper: Particle Confetti Burst Generator for Gamified Triggers
+   ========================================================================== */

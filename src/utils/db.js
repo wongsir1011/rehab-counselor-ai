@@ -1,4 +1,5 @@
 // RehabCounselor AI - IndexedDB Storage Engine (Large-capacity Local Persistence)
+import { sanitizeImportedCase, sanitizeSessionRecord, sanitizeUserName, safeWriteStorage } from "./sanitize.js";
 
 const DB_NAME = "RehabCounselorDB";
 const DB_VERSION = 1;
@@ -525,8 +526,6 @@ export class RehabCounselorDB {
     }
 
     const { data } = payload;
-    const sessions = Array.isArray(data.sessions) ? data.sessions.filter((s) => s && s.id) : [];
-    const customCases = Array.isArray(data.customCases) ? data.customCases.filter((c) => c && c.id) : [];
 
     // 先完整驗證再動手清空，避免格式有問題時已把現有資料清掉。
     if (data.sessions !== undefined && !Array.isArray(data.sessions)) {
@@ -536,38 +535,63 @@ export class RehabCounselorDB {
       throw new Error("備份檔案損毀：customCases 欄位不是陣列。");
     }
 
-    // 覆蓋式還原：先清空保險箱，確保還原後的狀態與備份檔完全一致。
-    await this.clearAll();
+    // P0 安全修復：還原資料一律經由與基因碼匯入相同的白名單清洗，
+    // 防止惡意備份檔將未驗證欄位或 XSS 負載寫入保險箱。
+    const sessions = Array.isArray(data.sessions)
+      ? data.sessions.map(sanitizeSessionRecord).filter(Boolean)
+      : [];
+    const customCases = Array.isArray(data.customCases)
+      ? data.customCases
+          .map(sanitizeImportedCase)
+          .filter((c) => c && c.id && c.name && c.health_condition)
+      : [];
 
-    for (const s of sessions) {
-      const ok = await this.saveSession(s);
-      if (!ok) throw new Error(`還原中斷：面談紀錄 ${s.id} 寫入失敗。`);
-    }
-    for (const c of customCases) {
-      const ok = await this.saveCustomCase(c);
-      if (!ok) throw new Error(`還原中斷：自定義個案 ${c.id} 寫入失敗。`);
-    }
-
-    // 小型進度/設定仍留在 localStorage（見 ARCHITECTURE §5 資料分層）。
-    // 注意：大宗資料絕不寫回 localStorage，否則配額問題會原封不動搬回來。
-    if (data.userName !== undefined) localStorage.setItem("rehab_user_name", data.userName);
-    // Milestone 7 / D7：completedCount 與 completedIds 現為衍生值，還原時刻意忽略。
-    // 寫回去只會重建一份與 sessions 可能矛盾的副本 —— 那正是 D7 的成因。
-    if (data.achievements !== undefined) localStorage.setItem("rehab_unlocked_achievements", JSON.stringify(data.achievements));
-    if (data.theoryProgress !== undefined) localStorage.setItem("rehab_theory_progress", JSON.stringify(data.theoryProgress));
-
-    if (data.settings && typeof data.settings === "object") {
-      for (const key of EXPORTABLE_SETTINGS) {
-        if (typeof data.settings[key] === "string") localStorage.setItem(key, data.settings[key]);
-      }
-    }
-
-    // 還原完成後保險箱即為權威，標記遷移已完成，避免下次開機又去撈舊的 localStorage。
-    await this.setMeta(MIGRATION_FLAG, {
+    // P0 可靠性修復：單一 IndexedDB 交易內完成「清空 + 寫入 + 寫遷移旗標」，
+    // 任一筆失敗或交易中止時由 IndexedDB 自動回滾，避免舊資料已被清空卻還原中斷。
+    const db = await this.open();
+    const metaValue = {
       done: true,
       at: new Date().toISOString(),
       restoredFrom: payload.exportedAt || "unknown"
-    });
+    };
+
+    await settleWithin((resolve, reject) => {
+      const tx = db.transaction(["sessions", "custom_cases", "app_meta"], "readwrite");
+      const sessionsStore = tx.objectStore("sessions");
+      const casesStore = tx.objectStore("custom_cases");
+      const metaStore = tx.objectStore("app_meta");
+
+      sessionsStore.clear();
+      casesStore.clear();
+      metaStore.clear();
+
+      for (const s of sessions) sessionsStore.put(s);
+      for (const c of customCases) casesStore.put(c);
+      metaStore.put({ key: MIGRATION_FLAG, value: metaValue });
+
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = (e) => reject(e.target.error || new Error("還原保險箱寫入失敗。"));
+      tx.onabort = () => reject(vaultError(VAULT_ERROR.ABORTED, "還原保險箱的交易被中止，原有資料已保持不變。"));
+    }, OPEN_TIMEOUT_MS, "還原保險箱逾時，原有資料已保持不變。");
+
+    // 小型進度/設定仍留在 localStorage（見 ARCHITECTURE §5 資料分層）。
+    // 注意：大宗資料絕不寫回 localStorage，否則配額問題會原封不動搬回來。
+    if (data.userName !== undefined) safeWriteStorage("rehab_user_name", sanitizeUserName(data.userName));
+    // Milestone 7 / D7：completedCount 與 completedIds 現為衍生值，還原時刻意忽略。
+    // 寫回去只會重建一份與 sessions 可能矛盾的副本 —— 那正是 D7 的成因。
+    if (Array.isArray(data.achievements)) {
+      const cleanAch = data.achievements.filter((a) => typeof a === "string");
+      safeWriteStorage("rehab_unlocked_achievements", JSON.stringify(cleanAch));
+    }
+    if (data.theoryProgress !== undefined && data.theoryProgress && typeof data.theoryProgress === "object" && !Array.isArray(data.theoryProgress)) {
+      safeWriteStorage("rehab_theory_progress", JSON.stringify(data.theoryProgress));
+    }
+
+    if (data.settings && typeof data.settings === "object") {
+      for (const key of EXPORTABLE_SETTINGS) {
+        if (typeof data.settings[key] === "string") safeWriteStorage(key, data.settings[key]);
+      }
+    }
 
     return { sessions: sessions.length, customCases: customCases.length };
   }

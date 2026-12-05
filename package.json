@@ -1,0 +1,17 @@
+{
+  "name": "rehab-counselor-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "香港復康會職業復康智能培訓平台（Local-First Vanilla ESM + Vite）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs",
+    "check": "python3 check_syntax.py && python3 scripts/check_project.py && npm test"
+  },
+  "devDependencies": {
+    "vite": "^6.3.5"
+  }
+}

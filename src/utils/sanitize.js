@@ -1,0 +1,231 @@
+// RehabCounselor AI - Shared Sanitization, Escaping & Safe Storage Primitives
+// SSOT for untrusted-content defence (ADR-0010) across gene-code import,
+// IndexedDB backup restore, AI responses, and DOM rendering.
+
+/**
+ * Pure-string HTML escape safe for both element content and quoted HTML attributes.
+ */
+export function escHtml(v) {
+  return String(v == null ? "" : v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Restrict avatar values to short plain text / emoji, stripping any HTML/markup characters.
+ */
+export function sanitizeAvatar(avatar, gender = "", age = null) {
+  const isFemale = gender === "女" || gender === "Female";
+  const numericAge = typeof age === "number" ? age : parseInt(age, 10);
+  const isSenior = Number.isFinite(numericAge) && numericAge >= 50;
+  const fallback = isFemale ? (isSenior ? "👵" : "👩") : (isSenior ? "👴" : "👨");
+
+  if (typeof avatar !== "string") return fallback;
+  const cleaned = avatar.trim();
+  if (
+    !cleaned ||
+    cleaned.length > 8 ||
+    /[<>"'`\/\\]/.test(cleaned) ||
+    /https?:|\.com|\.png|\.jpg|\.svg/i.test(cleaned)
+  ) {
+    return fallback;
+  }
+  return cleaned;
+}
+
+/**
+ * Sanitize counselor display name persisted in localStorage / backup JSON.
+ */
+export function sanitizeUserName(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 80);
+}
+
+/**
+ * Clamp a score to a finite integer in [0, 100], or null if invalid.
+ */
+export function clampScore(val) {
+  const num = typeof val === "number" ? val : Number(val);
+  if (!Number.isFinite(num)) return null;
+  return Math.min(100, Math.max(0, Math.round(num)));
+}
+
+/**
+ * Validate and sanitize a clinical evaluation report object.
+ * Returns null if absent or structurally invalid.
+ */
+export function sanitizeReport(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (!raw.scores || typeof raw.scores !== "object" || Array.isArray(raw.scores)) return null;
+
+  const empathy = clampScore(raw.scores.empathy);
+  const changeTalk = clampScore(raw.scores.changeTalk);
+  const actFlexibility = clampScore(raw.scores.actFlexibility);
+  const icfAccuracy = clampScore(raw.scores.icfAccuracy);
+  const actionPlanning = clampScore(raw.scores.actionPlanning);
+
+  if (
+    empathy === null ||
+    changeTalk === null ||
+    actFlexibility === null ||
+    icfAccuracy === null ||
+    actionPlanning === null
+  ) {
+    return null;
+  }
+
+  return {
+    scores: {
+      empathy,
+      changeTalk,
+      actFlexibility,
+      icfAccuracy,
+      actionPlanning
+    },
+    summary: typeof raw.summary === "string" ? raw.summary : ""
+  };
+}
+
+/**
+ * Rebuild an imported/restored case from a strict field allow-list.
+ * Drops unknown keys (including __proto__), constrains avatar, and validates
+ * icf_factors and roleplay_flow entries.
+ */
+export function sanitizeImportedCase(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+
+  const STRING_FIELDS = [
+    "id", "name", "gender", "health_condition", "diagnostic",
+    "previous_job", "previous_job_zh", "emotional_state", "family",
+    "welfare", "category", "initial_dialogue"
+  ];
+  const out = Object.create(null);
+
+  for (const f of STRING_FIELDS) {
+    if (typeof raw[f] === "string") out[f] = raw[f];
+  }
+  if (typeof raw.age === "number" && Number.isFinite(raw.age)) out.age = raw.age;
+  else if (typeof raw.age === "string" && raw.age.trim()) out.age = raw.age.trim();
+
+  out.avatar = sanitizeAvatar(raw.avatar, out.gender, out.age);
+
+  if (Array.isArray(raw.icf_factors)) {
+    out.icf_factors = raw.icf_factors
+      .filter(x => x && typeof x === "object")
+      .map(x => ({
+        text: typeof x.text === "string" ? x.text : "",
+        type: typeof x.type === "string" ? x.type : ""
+      }))
+      .filter(x => x.text);
+  }
+
+  if (Array.isArray(raw.roleplay_flow)) {
+    out.roleplay_flow = raw.roleplay_flow
+      .filter(x => x && typeof x === "object"
+                && typeof x.ai_reply === "string" && x.ai_reply.trim()
+                && typeof x.coach_hint === "string" && x.coach_hint.trim())
+      .map(x => ({
+        user: typeof x.user === "string" ? x.user : "",
+        ai_reply: x.ai_reply,
+        coach_hint: x.coach_hint
+      }));
+  }
+
+  return Object.assign({}, out);
+}
+
+/**
+ * Rebuild a session record from a strict allow-list (used during backup restore).
+ * Returns null if the record lacks a valid string id.
+ */
+export function sanitizeSessionRecord(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (typeof raw.id !== "string" || !raw.id.trim()) return null;
+
+  const history = Array.isArray(raw.history)
+    ? raw.history
+        .filter(h => h && typeof h === "object" && typeof h.text === "string")
+        .map(h => {
+          const entry = {
+            role: h.role === "user" ? "user" : "model",
+            text: h.text
+          };
+          if (h.scripted === true) entry.scripted = true;
+          if (typeof h.coachHint === "string" && h.coachHint.trim()) {
+            entry.coachHint = h.coachHint;
+          }
+          return entry;
+        })
+    : [];
+
+  const rawNotes = (raw.notes && typeof raw.notes === "object" && !Array.isArray(raw.notes))
+    ? raw.notes
+    : {};
+
+  return {
+    id: raw.id.trim(),
+    date: typeof raw.date === "string" ? raw.date : "",
+    caseId: typeof raw.caseId === "string" ? raw.caseId : "",
+    caseName: typeof raw.caseName === "string" ? raw.caseName : "未知個案",
+    caseAvatar: sanitizeAvatar(raw.caseAvatar),
+    caseDiagnostic: typeof raw.caseDiagnostic === "string" ? raw.caseDiagnostic : "",
+    history,
+    notes: {
+      soap: typeof rawNotes.soap === "string" ? rawNotes.soap : "",
+      icf: typeof rawNotes.icf === "string" ? rawNotes.icf : ""
+    },
+    report: sanitizeReport(raw.report)
+  };
+}
+
+/**
+ * Format both SOAP and ICF notes for display so neither is hidden when both exist.
+ */
+export function formatSessionNotesForDisplay(notes, emptyFallback = "（本次面談未撰寫日誌記錄）") {
+  const safeNotes = (notes && typeof notes === "object") ? notes : {};
+  const soap = typeof safeNotes.soap === "string" ? safeNotes.soap.trim() : "";
+  const icf = typeof safeNotes.icf === "string" ? safeNotes.icf.trim() : "";
+
+  if (!soap && !icf) return emptyFallback;
+  if (soap && !icf) return soap;
+  if (!soap && icf) return `【ICF 復康評估】\n${icf}`;
+  return `【SOAP 面談日誌】\n${soap}\n\n────────────────────────\n【ICF 復康評估】\n${icf}`;
+}
+
+/**
+ * Fault-tolerant localStorage helpers so corrupted JSON or QuotaExceeded/SecurityError
+ * can never crash module boot or interactive flows.
+ */
+export function safeReadStorageJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed == null ? fallback : parsed;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+export function safeWriteStorage(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+    return true;
+  } catch (e) {
+    console.warn(`[Storage] 寫入 ${key} 失敗：`, e);
+    return false;
+  }
+}
+
+export function safeRemoveStorage(key) {
+  try {
+    localStorage.removeItem(key);
+    return true;
+  } catch (e) {
+    console.warn(`[Storage] 移除 ${key} 失敗：`, e);
+    return false;
+  }
+}

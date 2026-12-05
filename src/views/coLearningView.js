@@ -1,15 +1,17 @@
-// RehabCounselor AI - Co-Learning View Component (Group Learning Branch Sandboxes & AI Custom Quiz Builder)
-
-import { state } from "../core/state.js";
+// RehabCounselor AI - Local Projector Group Co-Learning Studio
 import { MOCK_CO_LEARNING_CASES } from "../data/mockData.js";
 import { generateCustomQuiz } from "../services/geminiService.js";
+import { escHtml } from "../utils/sanitize.js";
+import { state } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
+import { switchView } from "../core/router.js";
 
-export function renderCoLearning(container, switchViewCallback) {
-  const caseData = MOCK_CO_LEARNING_CASES[0];
+export function renderCoLearning(container) {
+  const caseData = MOCK_CO_LEARNING_CASES[0]; // load default
   
   container.innerHTML = `
     <div class="grid-2col" style="margin-bottom:24px; align-items:stretch;">
+      <!-- Left pane: Standard Case study (Projector Mode Optimized) -->
       <div class="glass-card co-projector-panel" style="display:flex; flex-direction:column; gap:20px; border: 1px solid var(--card-border); background: var(--nested-bg-dark);">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span class="tag tag-purple" style="font-size:0.75rem; padding:4px 8px; font-weight:700;"><i class="fa-solid fa-desktop"></i> ${state.locale === "en" ? "Projector Classroom Mode" : "大螢幕投影研討艙"}</span>
@@ -29,9 +31,11 @@ export function renderCoLearning(container, switchViewCallback) {
           <pre style="font-family:inherit; font-size:1.05rem; font-weight:800; color:var(--text-bright); white-space:pre-wrap; line-height:1.7; letter-spacing:0.5px; margin:0;">${caseData.dialogue_segment}</pre>
         </div>
 
+        <!-- Co-learning Question mounting point -->
         <div id="co-quiz-stage" style="display:flex; flex-direction:column; gap:16px;"></div>
       </div>
 
+      <!-- Right pane: AI Custom Quiz Builder (題目生成艙) -->
       <div class="glass-card" style="display:flex; flex-direction:column; gap:16px;">
         <h3 style="font-size:1.20rem; font-weight:800; color:var(--text-bright); display:flex; align-items:center; gap:8px;">
           <i class="fa-solid fa-dna" style="color:var(--accent-green);"></i>
@@ -65,8 +69,9 @@ export function renderCoLearning(container, switchViewCallback) {
     </div>
   `;
 
-  renderCoQuestion(0, switchViewCallback);
+  renderCoQuestion(0);
 
+  // Setup Quiz Generator listener
   const generateBtn = container.querySelector("#ai-quiz-generate-btn");
   const inputArea = container.querySelector("#ai-quiz-input");
   const customQuizStage = container.querySelector("#ai-custom-quiz-stage");
@@ -94,6 +99,8 @@ export function renderCoLearning(container, switchViewCallback) {
       const quizData = await generateCustomQuiz(state.apiKey, state.selectedModel, dialogueVal);
       AudioSynth.playSuccess();
       customQuizStage.style.display = "block";
+      
+      // Render the AI custom quiz questions!
       renderCustomQuizQuestions(quizData, 0, customQuizContent);
     } catch (e) {
       AudioSynth.playError();
@@ -105,7 +112,7 @@ export function renderCoLearning(container, switchViewCallback) {
   });
 }
 
-function renderCoQuestion(qIdx, switchViewCallback) {
+export function renderCoQuestion(qIdx) {
   const stage = document.getElementById("co-quiz-stage");
   if (!stage) return;
 
@@ -118,15 +125,15 @@ function renderCoQuestion(qIdx, switchViewCallback) {
         <h4 style="color:var(--accent-green); font-size:1.1rem; font-weight:800; margin-bottom:6px;">🎉 ${state.locale === "en" ? "Study Session Completed!" : "小組研討圓滿完成！"}</h4>
         <p style="font-size:0.85rem; color:var(--text-main);">
           ${state.locale === "en"
-            ? "Your group completed analyzing client resistance factors. We suggest immediately applying these insights in the simulator arena!"
-            : "同工小組通過探討阿強面談中的阻抗點，深化了對於 MI『避免糾正反射』與『滾動阻抗反映』的實戰心得。建議小組立即將此心得運用到【模擬輔導室】的語音實戰演練中！"}
+            ? `Your group worked through all ${caseData.questions.length} discussion items on this teaching case. The next step is to try the same techniques aloud in the roleplay cabin.`
+            : `小組已完成本教學個案的全部 ${caseData.questions.length} 道研討題。下一步是把同樣的技巧在【模擬輔導室】用廣東話講出來 —— 說出口與選出答案是兩回事。`}
         </p>
         <button class="btn btn-primary" id="co-go-arena-btn" style="margin-top:12px;">${state.locale === "en" ? "Go to Case Arena" : "前往實戰 Arena"}</button>
       </div>
     `;
     document.getElementById("co-go-arena-btn").addEventListener("click", () => {
       AudioSynth.playClick();
-      if (typeof switchViewCallback === "function") switchViewCallback("arena");
+      switchView("arena");
     });
     return;
   }
@@ -135,13 +142,13 @@ function renderCoQuestion(qIdx, switchViewCallback) {
     <div style="background:rgba(255,255,255,0.02); border-radius:10px; padding:20px; border:1px solid var(--card-border);">
       <h4 style="font-size:1.05rem; font-weight:800; color:var(--text-bright); margin-bottom:16px; line-height:1.5;">
         <i class="fa-solid fa-question-circle" style="color:var(--accent-purple);"></i>
-        ${state.locale === "en" ? "Discussion Question" : "討論題"} ${qIdx + 1}：${quiz.question}
+        ${state.locale === "en" ? "Discussion Question" : "討論題"} ${qIdx + 1}：${escHtml(quiz.question)}
       </h4>
       <div style="display:flex; flex-direction:column; gap:12px;">
         ${quiz.options.map((opt, idx) => `
           <button class="btn co-option-btn projector-option" data-idx="${idx}" style="position:relative; text-align:left; justify-content:space-between; display:flex; align-items:center; width:100%; font-size:0.92rem; font-weight:700; padding:14px 20px; overflow:hidden; border-color:rgba(255,255,255,0.08); transition:var(--transition-smooth);">
             <span class="poll-bg-bar" style="position:absolute; left:0; top:0; bottom:0; width:0%; background:var(--accent-purple); opacity:0.12; transition:width 0.8s cubic-bezier(0.1, 0.8, 0.2, 1); z-index:1;"></span>
-            <span style="position:relative; z-index:2;">${String.fromCharCode(65 + idx)}. ${opt}</span>
+            <span style="position:relative; z-index:2;">${String.fromCharCode(65 + idx)}. ${escHtml(opt)}</span>
             <span class="poll-percent-text" style="position:relative; z-index:2; font-family:monospace; font-size:0.85rem; opacity:0; transition:opacity 0.4s ease; color:var(--text-muted); font-weight:800;">0%</span>
           </button>
         `).join("")}
@@ -150,6 +157,7 @@ function renderCoQuestion(qIdx, switchViewCallback) {
     </div>
   `;
 
+  // Attach option clicks
   const btns = stage.querySelectorAll(".co-option-btn");
   btns.forEach(btn => {
     btn.addEventListener("click", () => {
@@ -163,6 +171,7 @@ function renderCoQuestion(qIdx, switchViewCallback) {
         AudioSynth.playError();
       }
 
+      // Generate realistic group voting percentages dynamically: correct answer gets highest vote
       const correctIdx = quiz.correct;
       const percentages = [];
       percentages[correctIdx] = 68;
@@ -170,6 +179,7 @@ function renderCoQuestion(qIdx, switchViewCallback) {
       percentages[(correctIdx + 2) % 4] = 11;
       percentages[(correctIdx + 3) % 4] = 5;
 
+      // Highlight correct vs wrong & trigger bar animations
       btns.forEach((b, i) => {
         const bar = b.querySelector(".poll-bg-bar");
         const percentText = b.querySelector(".poll-percent-text");
@@ -206,19 +216,19 @@ function renderCoQuestion(qIdx, switchViewCallback) {
 
       fb.style.display = "block";
       fb.innerHTML = `
-        <strong>【${state.locale === "en" ? "Analysis" : "小組引導解析"}】</strong>：${quiz.explanation}<br><br>
+        <strong>【${state.locale === "en" ? "Analysis" : "小組引導解析"}】</strong>：${escHtml(quiz.explanation)}<br><br>
         <button class="btn btn-primary" id="co-quiz-next-btn">${state.locale === "en" ? "Next Question" : "進入下一討論"} <i class="fa-solid fa-arrow-right"></i></button>
       `;
 
       document.getElementById("co-quiz-next-btn").addEventListener("click", () => {
         AudioSynth.playClick();
-        renderCoQuestion(qIdx + 1, switchViewCallback);
+        renderCoQuestion(qIdx + 1);
       });
     });
   });
 }
 
-function renderCustomQuizQuestions(quizData, qIdx, container) {
+export function renderCustomQuizQuestions(quizData, qIdx, container) {
   const quiz = quizData.questions[qIdx];
   if (!quiz) {
     container.innerHTML = `
@@ -234,13 +244,13 @@ function renderCustomQuizQuestions(quizData, qIdx, container) {
     <div style="display:flex; flex-direction:column; gap:12px;">
       <h4 style="font-size:0.95rem; font-weight:800; color:var(--text-bright); line-height:1.4;">
         <i class="fa-solid fa-sparkles" style="color:var(--accent-green);"></i>
-        ${state.locale === "en" ? "Question" : "研討題"} ${qIdx + 1}：${quiz.question}
+        ${state.locale === "en" ? "Question" : "研討題"} ${qIdx + 1}：${escHtml(quiz.question)}
       </h4>
       <div style="display:flex; flex-direction:column; gap:8px;">
         ${quiz.options.map((opt, idx) => `
           <button class="btn ai-custom-opt-btn projector-option" data-idx="${idx}" style="position:relative; text-align:left; justify-content:space-between; display:flex; align-items:center; width:100%; font-size:0.88rem; font-weight:700; padding:10px 14px; overflow:hidden; border-radius:8px; border-color:rgba(255,255,255,0.06); transition:var(--transition-smooth);">
             <span class="poll-bg-bar" style="position:absolute; left:0; top:0; bottom:0; width:0%; background:var(--accent-purple); opacity:0.12; transition:width 0.8s cubic-bezier(0.1, 0.8, 0.2, 1); z-index:1;"></span>
-            <span style="position:relative; z-index:2;">${String.fromCharCode(65 + idx)}. ${opt}</span>
+            <span style="position:relative; z-index:2;">${String.fromCharCode(65 + idx)}. ${escHtml(opt)}</span>
             <span class="poll-percent-text" style="position:relative; z-index:2; font-family:monospace; font-size:0.78rem; opacity:0; transition:opacity 0.4s ease; color:var(--text-muted); font-weight:800;">0%</span>
           </button>
         `).join("")}
@@ -262,6 +272,7 @@ function renderCustomQuizQuestions(quizData, qIdx, container) {
         AudioSynth.playError();
       }
 
+      // Generate realistic group voting percentages dynamically: correct answer gets highest vote
       const correctIdx = quiz.correct;
       const percentages = [];
       percentages[correctIdx] = 68;
@@ -305,7 +316,7 @@ function renderCustomQuizQuestions(quizData, qIdx, container) {
 
       fb.style.display = "block";
       fb.innerHTML = `
-        <strong>【${state.locale === "en" ? "Analysis" : "小組引導解析"}】</strong>：${quiz.explanation}<br><br>
+        <strong>【${state.locale === "en" ? "Analysis" : "小組引導解析"}】</strong>：${escHtml(quiz.explanation)}<br><br>
         <button class="btn btn-primary" id="ai-custom-next-btn" style="padding:6px 12px; font-size:0.75rem;">
           ${state.locale === "en" ? "Next Question" : "進入下一討論"} <i class="fa-solid fa-arrow-right"></i>
         </button>
@@ -318,3 +329,7 @@ function renderCustomQuizQuestions(quizData, qIdx, container) {
     });
   });
 }
+
+/* ==========================================================================
+   Phase 6: Longitudinal SVG Competence Trend Chart Generator
+   ========================================================================== */

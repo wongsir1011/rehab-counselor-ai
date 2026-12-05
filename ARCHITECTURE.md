@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-09-03 09:53 HKT (UTC+8) — §8 量測值重數並補上量測方法；see §7 for drift found and closed
+> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — 導入輕量 Vite 建置與 21 支無循環（DAG）模組拆分，移除舊根目錄巨石檔，擴充自動化測試至 20 項
 
 ---
 
@@ -30,11 +30,24 @@ graph TD
 
 | Module / File | Responsibility |
 | :--- | :--- |
-| `index.html` | Application shell, font/icon CDNs, DOM mount points, modal containers. |
+| `index.html` | Application shell, font/icon CDNs, DOM mount points; boots `./src/main.js` and `./index.css` (hashed by Vite). |
 | `index.css` | Cyberpunk Glassmorphism design system, CSS variables, 3D card tilt transformations, responsive viewports. |
-| `app.js` | Main SPA controller, view routing, lifecycle management, event bus, and reactive DOM rendering. |
-| `geminiService.js` | AI Gateway communicating with Google Gemini API; handles structured output parsing (`responseSchema`) and prompt engineering. |
-| `mockData.js` | Static clinical ontology dictionaries (ACT hexaflex, MI OARS, ICF factors), preset case dossiers, and localization dictionaries (`zh-HK`). |
+| `vite.config.js` / `package.json` | Lightweight Vite static bundler (`dist/` output, content-hashed assets, zero runtime framework dependencies). |
+| `src/main.js` | Thin entrypoint registering all 6 view renderers into `router.js` and booting `initApp()`. |
+| `src/core/state.js` | Central reactive `state` store, `BUILTIN_CASE_IDS`, `normalizeTheoryProgress()`, `t()`, and static chrome helpers. |
+| `src/core/record.js` | Single pure derivation engine (`computeCounselorRecord`, `hasEvaluation`, `radarPolygonPoints`, `evaluateAchievement`). |
+| `src/core/router.js` | View registry & dispatcher (`switchView`), boot lifecycle, unsaved-interview guard, and failure cards. |
+| `src/core/vaultController.js` | Vault boot hydration, persistence bridges (`persistCompletedSession`/`persistCustomCases`), backup/restore UI wiring. |
+| `src/core/speechEngine.js` | Cantonese dual-engine TTS router (MiniMax + Web Speech), continuous STT, and FFT audio visualizer. |
+| `src/core/audioSynth.js` | Web Audio API sound synthesizer and confetti triggers. |
+| `src/core/achievements.js` | Achievement wall renderer, one-time reconciliation, and unlock toasts. |
+| `src/services/geminiService.js` | AI Gateway communicating with Google Gemini REST API (`x-goog-api-key` header, `responseSchema`, daily cap, timeouts). |
+| `src/data/mockData.js` | Static clinical ontology dictionaries (ACT hexaflex, MI OARS, ICF factors), preset case dossiers, and translations. |
+| `src/utils/db.js` | `RehabCounselorDB` — IndexedDB local vault, bounded waits, boot migration, and atomic JSON backup/restore. |
+| `src/utils/sanitize.js` | Shared HTML escaping (`escHtml`), allow-list sanitizers (`sanitizeImportedCase`, `sanitizeSessionRecord`, `sanitizeReport`, `sanitizeAvatar`), dual-note display formatter, and fault-tolerant `localStorage` helpers. |
+| `src/utils/exportReport.js` | Markdown clinical supervision report exporter. |
+| `src/views/*.js` | 8 dedicated view modules (`dashboardView`, `theoryView`, `arenaView`, `roleplayView`, `icfAssessmentView`, `coLearningView`, `analyticsView`, `settingsView`) forming a strict acyclic DAG. |
+| `vercel.json` | Vite deployment config + strict HTTP security headers (CSP `script-src 'self'`, `connect-src` restricted to Gemini & MiniMax endpoints, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`). |
 
 ---
 
@@ -84,7 +97,7 @@ graph TD
 
 ## 5. Security & Access Model
 - **Confidentiality**: Zero patient data or simulation records leave the user's browser.
-- **Key Management**: API keys (`rehab_gemini_api_key`, `rehab_minimax_api_key`) are stored strictly in client-side secure local storage (`localStorage`). Keys are only included in direct HTTPS requests to official AI gateway endpoints (`generativelanguage.googleapis.com`, `api.minimax.chat`) and are never sent to third parties or logged. **API keys are deliberately excluded from vault backup exports** (see `EXPORTABLE_SETTINGS` in `src/utils/db.js`) so a backup file can be forwarded to a supervisor without leaking credentials.
+- **Key Management**: API keys (`rehab_gemini_api_key`, `rehab_minimax_api_key`) are stored strictly in client-side `localStorage`. Gemini keys are transmitted exclusively in the `x-goog-api-key` HTTP header (never in URL query strings); MiniMax requests strictly respect the user's selected regional endpoint (`minimax-cn` vs `minimax-global`) with redacted Group IDs in in-memory diagnostic logs and a 6-attempt cap with 12s timeouts. **API keys are deliberately excluded from vault backup exports** (see `EXPORTABLE_SETTINGS` in `src/utils/db.js`). `vercel.json` enforces strict CSP (`script-src 'self'`, restricted `connect-src`) as browser-level defense-in-depth alongside render-time escaping and import/restore allow-list sanitization in `src/utils/sanitize.js`.
 
 ---
 
