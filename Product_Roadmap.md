@@ -229,3 +229,15 @@ PRD v4（2026-08-29 批准）新增之全部能力均已於 Milestones 7–12 �
 | **移除未翻譯語系鈕、激勵語錄與假小組投票**（D22） | Milestone 12 | ✅ 已交付 |
 
 **設計系統重整（Phase 2，2026-12-05 已交付）**：已於 `index.css` 建立完整語義表面／邊框／字級 tokens 並同步修復面談室、設定頁（含 `.form-group input` 與每日上限輸入框）、小組投影研討室、分析建議抽屜與詳情彈窗在淺色主題下的可讀性；同步以 AST 清除全站 200+ 處過時 `state.locale === "en"`／`"zh-CN"` 分支，並將介面主導覽與功能標題統一對齊香港職業復康臨床語域（39/39 自動化測試通過；實機雙主題視覺走查待擁有者驗收）。
+
+---
+
+## 🚀 Phase 3 與工程收官後續交付（2026-12-08）
+
+### Part A：真離線 PWA、本地化圖示、MIT 授權與 Playwright E2E [Completed ✅]
+- 本地打包 `@fortawesome/fontawesome-free`（移除外部 CDN 依賴）、新增 `public/manifest.json`、`public/icon.svg` 與離線殼層 `public/sw.js`，收緊 `vercel.json` CSP（`worker-src 'self'`＋`/sw.js` `no-cache`），補上根目錄 `MIT LICENSE` 與更新 `README.md`。
+- 建立並跑通 6 項真實 Chromium Playwright E2E 測試（含實機斷網 `setOffline(true)` 重整、純鍵盤 ICF 沙盒、高風險演練、IndexedDB v2 跨重整持久化），接入 GitHub Actions CI。
+
+### Part B：督導專用列印友善 HTML/PDF 報告 ＋ 面談室即時 ICF 線索一鍵收錄 [Completed ✅]
+- **面談室即時 ICF 臨床線索一鍵收錄（關閉歷史 D12 落差）**：新增 `src/core/icfClues.js` 並擴充 `generateClientReply()` 單次往返 `responseSchema`（線上回傳結構化 `icfClues`，離線從個案原檔 `icf_factors` 決定性抽取不造假），於面談室 AI 督導卡下方即時呈現六維度 ICF 線索膠囊，點擊即可防重複附加至右側 `ICF 臨床評估表` 筆記。
+- **督導專用列印友善獨立 HTML/PDF 審閱報告**：`src/utils/exportReport.js` 新增純函式 `buildSessionReportHTML()` 與 `exportSessionReportHTML()`（全面 `escHtml()` 逸出、零 `<script>` 標籤、A4 `@media print` 樣式），內含嵌入式 SVG 五維雷達圖（離線無評估則誠實留白）、SOAP + ICF 雙筆記、逐回合對話與 AI 督導提示對照表及真人督導簽署欄；已接入報告頁、離線完成頁與歷史詳情彈窗三處入口。

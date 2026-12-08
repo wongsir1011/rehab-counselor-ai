@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-05 HKT (UTC+8) — Part A 工程收官完成：本地打包 Font Awesome Free（無外部圖示 CDN）、新增 `public/sw.js`、`public/manifest.json` 與 `public/icon.svg` 實現真正斷網離線 PWA、收緊 `vercel.json` CSP（移除 `cdnjs.cloudflare.com`、新增 `worker-src 'self'` 與 `/sw.js` `no-cache`）、新增根目錄 MIT `LICENSE`、加入 6 項實機 Chrome Playwright E2E（`e2e/app.spec.mjs`）並接入 GitHub Actions CI（45 項單元／資安測試 + 6 項 E2E 全數通過）
+> **Last Reconciled**: 2026-12-08 HKT (UTC+8) — Part B 臨床功能升級完成：關閉歷史 D12 落差，於面談室即時抽取並一鍵收錄 ICF 維度線索（`src/core/icfClues.js` ＋ Gemini 單次往返 `icfClues`），並新增督導專用列印友善獨立 HTML/PDF 審閱報告（`buildSessionReportHTML` 含嵌入式 SVG 雷達圖、雙筆記欄、逐回合對話與 AI 督導提示對照表、真人督導簽署欄）；連同 Part A 共計 51 項自動化測試與 6 項 Playwright 實機 E2E 通過
 
 ---
 
@@ -45,13 +45,14 @@ graph TD
 | `src/core/audioSynth.js` | Web Audio API sound synthesizer and confetti triggers. |
 | `src/core/a11y.js` | M10/D24 accessibility runtime: `prefersReducedMotion()`, `initA11yRuntime()` (delegated `[data-activate]` + `MutationObserver` silencing decorative FA icons), `bindRovingNavigation()`, `updateZoneAccessibleName()`, `enhanceModalDialog()`. |
 | `src/core/riskProtocol.js` | M11/D25 HK clinical risk-disclosure detection (`detectRiskInText`), case risk profile normalization (`getCaseRiskProfile`), `HK_CRISIS_CONTACTS`, and in-room escalation panel HTML (`renderRiskEscalationPanelHTML`). |
+| `src/core/icfClues.js` | Part B live in-room ICF clue extraction (`extractOfflineIcfClues`, `sanitizeIcfClues`), 1-click deduplicated ICF note capture (`appendIcfClueToNotes`), and accessible chip renderer (closes D12). |
 | `src/core/achievements.js` | Achievement wall renderer, one-time reconciliation, and accessible unlock toasts (`role="status"`). |
 | `src/services/geminiService.js` | AI Gateway communicating with Google Gemini REST API (`x-goog-api-key` header, `responseSchema`, daily cap, timeouts, non-deterministic Honest Simulation prompt, and risk-case Role A/B guidance). |
 | `src/data/mockData.js` | Thin ESM JSON loader re-exporting teaching content from `src/content/{cases,theory,coLearning,meta}.json` (M12/D29). |
 | `src/content/*.json` | Editable teaching data files (`cases.json` incl. 2 HK risk-disclosure cases, `theory.json` with MI stage labels, `coLearning.json`, `meta.json`) maintainable by Training Leads without modifying code. |
 | `src/utils/db.js` | `RehabCounselorDB` (`DB_VERSION = 2`, `BACKUP_VERSION = "2.2.0"`) — IndexedDB local vault (`sessions`, `custom_cases`, `practice_attempts`, `app_meta`), bounded waits, boot migration, and atomic JSON backup/restore (backward-compatible with v2.0/v2.1). |
 | `src/utils/sanitize.js` | Shared HTML escaping (`escHtml`), allow-list sanitizers (`sanitizeImportedCase` incl. `risk_profile`, `sanitizeSessionRecord`, `sanitizeReport`, `sanitizePracticeAttempt`, `sanitizeAvatar`), dual-note display formatter, and fault-tolerant `localStorage` helpers. |
-| `src/utils/exportReport.js` | Pure Markdown clinical supervision report builder (`buildSessionReportMarkdown`) & downloader embedding turn-by-turn `coachHint` (M11/D27). |
+| `src/utils/exportReport.js` | Pure Markdown (`buildSessionReportMarkdown`) & standalone print-ready A4 HTML/PDF (`buildSessionReportHTML`, embedded SVG radar, zero `<script>`, `@media print`) clinical supervision report builders & downloaders embedding turn-by-turn `coachHint`. |
 | `src/views/*.js` | 8 dedicated view modules (`dashboardView`, `theoryView`, `arenaView`, `roleplayView`, `icfAssessmentView`, `coLearningView`, `analyticsView`, `settingsView`) forming a strict acyclic DAG. |
 | `vercel.json` | Vite deployment config + strict HTTP security headers (CSP `script-src 'self'`, `connect-src` restricted to Gemini & MiniMax endpoints, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`). |
 
@@ -180,7 +181,7 @@ A full clause-by-clause audit of `PRD.md` against `origin/main` (`1d531a5`, byte
 | ~~D9~~ | ~~Five shipped feature areas absent from `PRD.md`~~ | **RESOLVED by PRD v3 (2026-08-27 23:28 HKT)**: Theory Hub, group projector study, MI staged drills and achievements are now written into USER JOURNEY steps 1 and 5. Motivational quotes were deliberately left out as interface garnish, not product intent. |
 | ~~D10~~ | ~~Generator exposes four parameters where the PRD named three; "verified" dialogue characteristics had no verification step~~ | **RESOLVED by PRD v3**: journey step 2 now names all four parameters, and the unbacked word "verified" was dropped. |
 | D11 | `sessions` has no index; ordering relies on `b.id.localeCompare(a.id)` being correct only because `"session_" + Date.now()` is fixed-width | Correct today, fragile by construction |
-| D12 | ICF sandbox lives in the case catalog, not in the interview view; it does not assist SOAP drafting | USER JOURNEY 4 "assisted by" unfulfilled |
+| ~~D12~~ | ~~ICF sandbox lives in the case catalog, not in the interview view; it does not assist SOAP drafting~~ | **RESOLVED (Part B, 2026-12-08)**: `src/core/icfClues.js` + `geminiService.js` single-round-trip optional `icfClues` surface turn-level ICF clues inside `roleplayView.js` (`#rp-icf-clues-section`) with 1-click capture directly into the counselor's live ICF notes (`state.activeSession.notes.icf`), verified by both unit tests and Playwright E2E. |
 
 ### New gaps introduced by PRD v3 (2026-08-27 23:28 HKT)
 

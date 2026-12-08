@@ -4,6 +4,24 @@
 
 ---
 
+## [v20261205_v35_part_b_clinical_tools] - 2026-12-08（香港時間）
+
+### 🧩 Part B 臨床功能升級：面談室即時 ICF 線索一鍵收錄 ＋ 督導專用列印友善 HTML/PDF 審閱報告
+
+在零後端與嚴格 CSP 架構下交付兩項高價值臨床實務工具，並關閉長期記錄之 D12 落差（面談室與 ICF 全人評估脫節）：
+
+*   **面談室即時 ICF 臨床線索一鍵收錄（`src/core/icfClues.js`、關閉 D12）**
+    *   擴充 `geminiService.js` 單次往返 `responseSchema`，於線上模式額外回傳經白名單驗證的 `icfClues`（六大 ICF 維度＋精簡摘要）；離線示範模式則由 `extractOfflineIcfClues()` 嚴格自個案既有 `icf_factors` 決定性抽取當輪相關線索，不憑空造假。
+    *   於 `roleplayView.js` AI 督導卡與 `index.css` 加入「本輪 ICF 線索」膠囊托盤（`#rp-icf-clues-section`），點擊即可格式化（`- [維度] 內容`）且防重複寫入 `state.activeSession.notes.icf`，同步透過 `role="status"` 無障礙播報。
+*   **督導專用列印友善獨立 HTML/PDF 審閱報告（`src/utils/exportReport.js`）**
+    *   新增純函式 `buildSessionReportHTML()` 與匯出器 `exportSessionReportHTML()`，產出零 `<script>`、全面 `escHtml()` 逸出、內建 A4 `@media print` 排版規則之單檔 HTML 督導報告：涵蓋案主／輔導員中繼資料、嵌入式 SVG 五維雷達圖（離線無評估場次不畫 0 分多邊形）、SOAP + ICF 雙筆記並排、逐回合對話與 AI 臨床督導當時提示對照表、以及真人臨床督導審閱簽署欄。
+    *   於報告頁（`#rp-report-export-html-btn`）、離線完成頁（`#rp-noeval-export-html-btn`）與學習歷程詳情彈窗（`#popup-export-html-btn`）全面加上 **「列印友善報告 (HTML/PDF)」** 按鈕。
+*   **自動化測試與 E2E 擴充**
+    *   新增 `tests/part_b_clinical_tools.test.mjs`（6 項單元與 XSS 逃逸測試），並於 `e2e/app.spec.mjs` 測試 4 補上實機點擊 ICF 線索收錄與三頁簽持久化／HTML 匯出按鈕驗證。
+    *   **驗證狀態**：`npm run check`（**51/51** Node 測試＋DAG 無循環檢查）、`npm run build` 與 `npm run test:e2e`（實機 Chrome **6/6** E2E）全數通過。
+
+---
+
 ## [v20261205_v34_part_a_pwa_e2e_license] - 2026-12-05（香港時間）
 
 ### 🛡️ Part A 工程收官：真離線 PWA、本地化圖示、MIT 授權與 Playwright 實機 E2E 護城河

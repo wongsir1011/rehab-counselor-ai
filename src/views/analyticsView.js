@@ -1,6 +1,6 @@
 // RehabCounselor AI - Learning Analytics, Longitudinal Trends & Portfolio Viewer
 import { escHtml, formatSessionNotesForDisplay } from "../utils/sanitize.js";
-import { exportSessionReport } from "../utils/exportReport.js";
+import { exportSessionReport, exportSessionReportHTML } from "../utils/exportReport.js";
 import { state, t } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
 import { enhanceModalDialog } from "../core/a11y.js";
@@ -775,6 +775,7 @@ export function showSessionDetailPopup(session, triggerEl = null) {
       </div>
       <div class="popup-footer">
         <button class="btn btn-cyan" id="popup-export-btn" style="margin-right:10px;"><i class="fa-solid fa-download"></i> 匯出報告</button>
+        <button class="btn" id="popup-export-html-btn" style="margin-right:10px;"><i class="fa-solid fa-print"></i> 列印友善報告 (HTML/PDF)</button>
         <button class="btn" id="popup-close-confirm-btn">關閉</button>
       </div>
     </div>
@@ -806,10 +807,14 @@ export function showSessionDetailPopup(session, triggerEl = null) {
   tabTranscript.addEventListener("click", () => switchPopupTab(tabTranscript, contentTranscript));
   tabNotes.addEventListener("click", () => switchPopupTab(tabNotes, contentNotes));
 
-  // Export event listener
+  // Export event listeners
   overlay.querySelector("#popup-export-btn").addEventListener("click", () => {
     AudioSynth.playClick();
     exportSessionReport(session.report, session);
+  });
+  overlay.querySelector("#popup-export-html-btn").addEventListener("click", () => {
+    AudioSynth.playClick();
+    exportSessionReportHTML(session.report, session);
   });
 
   // Close event listeners with M10 focus restoration

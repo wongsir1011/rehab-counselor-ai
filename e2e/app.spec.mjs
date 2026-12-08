@@ -105,6 +105,15 @@ test.describe("RehabCounselor AI E2E Verification", () => {
     await cards.first().locator(".start-roleplay-trigger").click();
     await expect(page.locator("#rp-risk-escalation-mount .risk-escalation-panel[role='alert']")).toBeVisible();
 
+    // Part B: Verify live ICF clues tray renders and 1-click capture writes into ICF notes tab
+    const firstClueChip = page.locator("#rp-icf-clues-list .icf-clue-chip").first();
+    await expect(firstClueChip).toBeVisible();
+    const clueText = await firstClueChip.getAttribute("data-clue-text");
+    await firstClueChip.click();
+    await expect(firstClueChip).toHaveClass(/captured/);
+    await page.locator("#note-tab-icf").click();
+    await expect(page.locator("#rp-notes-box")).toHaveValue(new RegExp(clueText.slice(0, 6)));
+
     // Send one message in offline demo mode
     await page.locator("#rp-text-input").fill("你好，我聽到你最近承受很大壓力。");
     await page.locator("#rp-send-btn").click();
@@ -131,12 +140,16 @@ test.describe("RehabCounselor AI E2E Verification", () => {
     });
     await page.locator("#rp-end-session-btn").click();
     await expect(page.locator("#rp-noeval-export-btn")).toBeVisible({ timeout: 5000 });
+    await expect(page.locator("#rp-noeval-export-html-btn")).toBeVisible();
 
-    // Open Analytics -> History Card -> Transcript tab -> verify persisted coachHint
+    // Open Analytics -> History Card -> Transcript & Notes tabs -> verify persisted coachHint, captured ICF clue & HTML export
     await page.locator('.nav-item[data-target="analytics"]').click();
     await page.locator(".history-card").first().click();
+    await expect(page.locator("#popup-export-html-btn")).toBeVisible();
     await page.locator("#tab-popup-transcript").click();
     await expect(page.locator("#popup-content-transcript")).toContainText("當時 AI 督導提示");
+    await page.locator("#tab-popup-notes").click();
+    await expect(page.locator("#popup-content-notes")).toContainText(clueText.slice(0, 6));
   });
 
   test("5. M12 DB v2 practice_attempts persists wrong MI OARS item across page reload", async ({ page }) => {
