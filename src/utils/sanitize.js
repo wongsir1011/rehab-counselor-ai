@@ -174,6 +174,41 @@ function sanitizeSessionVocalFeedback(raw) {
 }
 
 /**
+ * Internal allow-list cleaner for branchMeta inside session records (keeps sanitize.js zero-dependency).
+ */
+function sanitizeSessionBranchMeta(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const branchTurnNumber = typeof raw.branchTurnNumber === "number" && Number.isFinite(raw.branchTurnNumber)
+    ? Math.max(1, Math.round(raw.branchTurnNumber))
+    : null;
+  const branchUserIndex = typeof raw.branchUserIndex === "number" && Number.isFinite(raw.branchUserIndex)
+    ? Math.max(0, Math.round(raw.branchUserIndex))
+    : null;
+  if (branchTurnNumber === null || branchUserIndex === null) return null;
+
+  const clean = (v, maxLen) => (typeof v === "string"
+    ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ").trim().slice(0, maxLen)
+    : "");
+  const originalUserText = clean(raw.originalUserText, 2000);
+  const originalClientReply = clean(raw.originalClientReply, 2000);
+  if (!originalUserText && !originalClientReply) return null;
+
+  const out = {
+    sourceSessionId: clean(raw.sourceSessionId, 120),
+    branchTurnNumber,
+    branchUserIndex,
+    originalUserText,
+    originalClientReply,
+    originalCoachHint: clean(raw.originalCoachHint, 2000)
+  };
+  const retriedUserText = clean(raw.retriedUserText, 2000);
+  const retriedClientReply = clean(raw.retriedClientReply, 2000);
+  if (retriedUserText) out.retriedUserText = retriedUserText;
+  if (retriedClientReply) out.retriedClientReply = retriedClientReply;
+  return out;
+}
+
+/**
  * Rebuild a session record from a strict allow-list (used during backup restore).
  * Returns null if the record lacks a valid string id.
  */
@@ -210,8 +245,9 @@ export function sanitizeSessionRecord(raw) {
   const rawNotes = (raw.notes && typeof raw.notes === "object" && !Array.isArray(raw.notes))
     ? raw.notes
     : {};
+  const branchMeta = sanitizeSessionBranchMeta(raw.branchMeta);
 
-  return {
+  const sanitizedSession = {
     id: raw.id.trim(),
     date: typeof raw.date === "string" ? raw.date : "",
     caseId: typeof raw.caseId === "string" ? raw.caseId : "",
@@ -225,6 +261,8 @@ export function sanitizeSessionRecord(raw) {
     },
     report: sanitizeReport(raw.report)
   };
+  if (branchMeta) sanitizedSession.branchMeta = branchMeta;
+  return sanitizedSession;
 }
 
 /**

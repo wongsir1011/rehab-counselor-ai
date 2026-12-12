@@ -17,6 +17,14 @@ import {
   renderVocalFeedbackCardHTML,
   resolveEffectiveVoiceInputMode
 } from "../core/multimodalAudio.js";
+import {
+  createBranchSeed,
+  buildBranchComparison,
+  sanitizeBranchMeta,
+  renderTurnTimelineHTML,
+  renderBranchReviewPanelHTML,
+  renderBranchComparisonHTML
+} from "../core/branchRetry.js";
 
 export function renderOfflineScriptUnavailable(selectedCase) {
   state.activeView = "roleplay";
@@ -69,7 +77,7 @@ export function renderOfflineScriptUnavailable(selectedCase) {
   }
 }
 
-export function startRoleplaySession(selectedCase) {
+export function startRoleplaySession(selectedCase, opts = {}) {
   // M6：無金鑰的離線示範模式只能播放個案自帶的劇本。沒有劇本就不能對話，
   // 也不得以假對白充數（PRD v3: No Fabricated Clinical Content）。
   // 集中在此判斷，四個進入面談的入口自動受同一條規則保護。
@@ -78,12 +86,28 @@ export function startRoleplaySession(selectedCase) {
     return;
   }
 
+  const branchSeed = opts && opts.branchSeed ? opts.branchSeed : null;
+  const priorHistory = branchSeed && Array.isArray(branchSeed.priorHistory)
+    ? JSON.parse(JSON.stringify(branchSeed.priorHistory))
+    : [];
+  const branchMeta = branchSeed
+    ? sanitizeBranchMeta({
+        sourceSessionId: branchSeed.sourceSessionId,
+        branchTurnNumber: branchSeed.branchTurnNumber,
+        branchUserIndex: branchSeed.branchUserIndex,
+        originalUserText: branchSeed.originalUserText,
+        originalClientReply: branchSeed.originalClientReply,
+        originalCoachHint: branchSeed.originalCoachHint
+      })
+    : null;
+
   state.activeCase = selectedCase;
   state.activeSession = {
-    history: [],
+    history: priorHistory,
     notes: { soap: "", icf: "" },
     report: null,
-    promptModifiers: []
+    promptModifiers: [],
+    ...(branchMeta ? { branchMeta } : {})
   };
   
   state.activeView = "roleplay";
@@ -91,8 +115,12 @@ export function startRoleplaySession(selectedCase) {
   
   const title = document.getElementById("view-title");
   const subtitle = document.getElementById("view-subtitle");
-  title.textContent = `模擬輔導室：對話 ${selectedCase.name}`;
-  subtitle.textContent = `請扮演職業復康就業導師，使用 MI & ACT 技巧進行就業輔導與諮商。`;
+  title.textContent = branchMeta
+    ? `分支重試（第 ${branchMeta.branchTurnNumber} 回合）：對話 ${selectedCase.name}`
+    : `模擬輔導室：對話 ${selectedCase.name}`;
+  subtitle.textContent = branchMeta
+    ? `刻意練習模式：保留前段脈絡，嘗試調整介入回應並觀察案主反應差異。`
+    : `請扮演職業復康就業導師，使用 MI & ACT 技巧進行就業輔導與諮商。`;
 
   const mount = document.getElementById("content-view-mount");
   const hasMediaRecorder = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
@@ -149,6 +177,9 @@ export function startRoleplaySession(selectedCase) {
 
         <!-- M11 / D25: 機構危機處置與轉介指引掛載點（風險個案進入即顯示，其餘個案偵測到風險披露時即時彈出） -->
         <div id="rp-risk-escalation-mount">${renderRiskEscalationPanelHTML(getCaseRiskProfile(selectedCase))}</div>
+
+        <!-- Phase 3 Item 4: Branch & Retry Deliberate Practice Context / Comparison Mount -->
+        <div id="rp-branch-panel">${branchMeta ? renderBranchReviewPanelHTML(branchMeta, { isOffline: !state.apiKey }) : ""}</div>
 
         <!-- Chat Container -->
         <div id="rp-interaction-viewport" style="flex:1 1 0%; min-height:0; display:flex; flex-direction:column; overflow:hidden;">
@@ -360,15 +391,68 @@ export function startRoleplaySession(selectedCase) {
     </div>
   `;
 
-  // Mount Initial Chat Bubbles
-  // 離線模式下開場白同屬預設劇本內容，須一併標示；線上模式它是個案檔案本身
-  // 的開場設定，其後回合才是即時生成，故不標示。
-  const initBubble = renderChatBubble("ai", selectedCase.initial_dialogue, { scripted: !state.apiKey });
-  speakCantonese(selectedCase.initial_dialogue, initBubble);
-  renderLiveIcfClues(extractOfflineIcfClues(selectedCase, selectedCase.initial_dialogue, 0));
+  // Mount Initial Chat Bubbles (or replay branch context without auto-TTS)
+  const textInput = document.getElementById("rp-text-input");
+  if (branchMeta) {
+    renderChatBubble("ai", selectedCase.initial_dialogue, { scripted: !state.apiKey, contextOnly: true });
+    priorHistory.forEach((entry) => {
+      renderChatBubble(
+        entry.role === "user" ? "user" : "ai",
+        entry.text,
+        {
+          scripted: !!entry.scripted,
+          contextOnly: true,
+          audioDurationSec: entry.audioDurationSec
+        }
+      );
+    });
+    const chatFeed = document.getElementById("rp-chat-history");
+    if (chatFeed) {
+      const divider = document.createElement("div");
+      divider.id = "rp-branch-divider";
+      divider.className = "branch-point-divider";
+      divider.innerHTML = `<span><i class="fa-solid fa-code-branch" aria-hidden="true"></i> 分支起點：以下從第 ${branchMeta.branchTurnNumber} 回合重新作答</span>`;
+      chatFeed.appendChild(divider);
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    const riskMount = document.getElementById("rp-risk-escalation-mount");
+    if (riskMount && !riskMount.innerHTML.trim()) {
+      for (const entry of priorHistory) {
+        const detected = detectRiskInText(entry.text);
+        if (detected) {
+          riskMount.innerHTML = renderRiskEscalationPanelHTML(detected);
+          break;
+        }
+      }
+    }
+
+    const lastModelContext = [...priorHistory].reverse().find((h) => h && h.role !== "user");
+    const coachFeedback = document.getElementById("rp-coach-feedback");
+    if (coachFeedback && lastModelContext && lastModelContext.coachHint) {
+      coachFeedback.innerHTML = escHtml(lastModelContext.coachHint).replace(/\n/g, "<br>");
+      coachFeedback.style.color = "var(--text-main)";
+    }
+    const clueSeedText = lastModelContext ? lastModelContext.text : selectedCase.initial_dialogue;
+    renderLiveIcfClues(extractOfflineIcfClues(selectedCase, clueSeedText, priorHistory.filter((h) => h && h.role === "user").length));
+
+    const prefillBtn = document.getElementById("rp-branch-prefill-btn");
+    if (prefillBtn && textInput) {
+      prefillBtn.addEventListener("click", () => {
+        AudioSynth.playClick();
+        textInput.value = branchMeta.originalUserText || "";
+        textInput.focus();
+      });
+    }
+  } else {
+    // 離線模式下開場白同屬預設劇本內容，須一併標示；線上模式它是個案檔案本身
+    // 的開場設定，其後回合才是即時生成，故不標示。
+    const initBubble = renderChatBubble("ai", selectedCase.initial_dialogue, { scripted: !state.apiKey });
+    speakCantonese(selectedCase.initial_dialogue, initBubble);
+    renderLiveIcfClues(extractOfflineIcfClues(selectedCase, selectedCase.initial_dialogue, 0));
+  }
 
   // Auto focus input console for rapid dictation or typing
-  const textInput = document.getElementById("rp-text-input");
   if (textInput) {
     setTimeout(() => textInput.focus(), 100);
   }
@@ -507,11 +591,18 @@ export function renderChatBubble(sender, text, opts = {}) {
   if (!chatFeed) return null;
 
   const bubble = document.createElement("div");
-  bubble.className = `chat-bubble bubble-${sender}${opts.scripted ? " bubble-scripted" : ""}`;
+  bubble.className = `chat-bubble bubble-${sender}${opts.scripted ? " bubble-scripted" : ""}${opts.contextOnly ? " bubble-branch-context" : ""}`;
   
   const meta = document.createElement("div");
   meta.className = "bubble-meta";
   meta.textContent = sender === "user" ? "輔導員 (You)" : `案主 ${state.activeCase.name}`;
+
+  if (opts.contextOnly) {
+    const ctxTag = document.createElement("span");
+    ctxTag.className = "bubble-context-tag";
+    ctxTag.textContent = "歷史脈絡";
+    meta.appendChild(ctxTag);
+  }
 
   // M6：離線示範的每一則對白都必須看得出是劇本，不可與真實 AI 回應混淆。
   if (opts.scripted) {
@@ -603,6 +694,21 @@ function renderTurnSuccessOutputs({ reply, coachHint, icfClues, userText, vocalF
   }
 
   renderLiveIcfClues(icfClues);
+
+  // Phase 3 Item 4: 若處於分支重試首輪，更新前／後雙欄對比卡並持久化結果
+  const s = state.activeSession;
+  if (s && s.branchMeta && !s.branchMeta.retriedUserText) {
+    const cmp = buildBranchComparison(s.branchMeta, s.history);
+    if (cmp && cmp.status === "ready" && cmp.retried) {
+      s.branchMeta = sanitizeBranchMeta({
+        ...s.branchMeta,
+        retriedUserText: cmp.retried.userText,
+        retriedClientReply: cmp.retried.clientReply
+      }) || s.branchMeta;
+      const panel = document.getElementById("rp-branch-panel");
+      if (panel) panel.innerHTML = renderBranchComparisonHTML(cmp);
+    }
+  }
 }
 
 function setTurnSubmitDisabled(disabled) {
@@ -903,8 +1009,11 @@ export function hideEvaluatingOverlay() {
 }
 
 export async function endRoleplaySession() {
-  if (state.activeSession.history.length === 0) {
-    alert("尚未開始對話，無法結束會話。");
+  const baseTurnCount = (state.activeSession.branchMeta && Number.isFinite(state.activeSession.branchMeta.branchUserIndex))
+    ? state.activeSession.branchMeta.branchUserIndex
+    : 0;
+  if (state.activeSession.history.length <= baseTurnCount) {
+    alert(baseTurnCount > 0 ? "尚未於分支起點送出任何新回應，無法結束會話。" : "尚未開始對話，無法結束會話。");
     return;
   }
 
@@ -947,6 +1056,7 @@ export async function endRoleplaySession() {
     // 權威來源，統計一律由 computeCounselorRecord() 從它推導。
 
     // Save completed session to local history portfolio (Phase 5)
+    const cleanBranchMeta = state.activeSession.branchMeta ? sanitizeBranchMeta(state.activeSession.branchMeta) : null;
     const completedSession = {
       id: "session_" + Date.now(),
       date: new Date().toLocaleString("zh-HK"),
@@ -956,7 +1066,8 @@ export async function endRoleplaySession() {
       caseDiagnostic: state.activeCase.health_condition || state.activeCase.diagnostic || "",
       history: JSON.parse(JSON.stringify(state.activeSession.history)),
       notes: JSON.parse(JSON.stringify(state.activeSession.notes)),
-      report: report
+      report: report,
+      ...(cleanBranchMeta ? { branchMeta: cleanBranchMeta } : {})
     };
     
     // ADR-0005：寫入 IndexedDB 保險箱並同步更新記憶體副本。
@@ -1091,6 +1202,34 @@ export function bindVaultRetryWrite() {
   });
 }
 
+function bindReportBranchRetry(container, snapshotSession, caseDetails) {
+  if (!container) return;
+  container.querySelectorAll(".btn-branch-retry[data-branch-user-index]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt(btn.getAttribute("data-branch-user-index"), 10);
+      if (!Number.isFinite(idx) || idx < 0) return;
+      const seed = createBranchSeed(snapshotSession, idx, caseDetails);
+      if (!seed) return;
+      AudioSynth.playClick();
+      startRoleplaySession(caseDetails, { branchSeed: seed });
+    });
+  });
+}
+
+function renderReportBranchTimelineSectionHTML(history) {
+  return `
+    <section id="rp-report-branch-section" class="glass-card branch-timeline-card" aria-label="關鍵回合時間軸與分支重試">
+      <h4 style="font-size:0.95rem; font-weight:800; color:var(--accent-cyan); display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+        <i class="fa-solid fa-code-branch" aria-hidden="true"></i> 刻意練習：關鍵回合時間軸與分支重試 (Branch &amp; Retry)
+      </h4>
+      <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:10px;">
+        點選任一輔導員回應回合，即可保留該點前的所有對話脈絡並建立獨立練習分支，重新嘗試不同技巧或語氣後直接對比案主反應（原場次紀錄完整保留不覆寫）。
+      </p>
+      ${renderTurnTimelineHTML(history, { offlineNotice: !state.apiKey })}
+    </section>
+  `;
+}
+
 /**
  * 離線示範模式完成面談後的畫面。
  * 只呈現真實存在的內容：逐字回顧與同工自己撰寫的日誌。
@@ -1105,6 +1244,16 @@ export function renderSessionCompletedWithoutEvaluation(container, persisted) {
     .map(h => `${h.role === "user" ? "輔導員" : "案主"}${h.scripted ? "［示範劇本］" : ""}：${h.text}`)
     .join("\n");
   const notes = state.activeSession.notes || {};
+  const branchComparison = state.activeSession.branchMeta
+    ? buildBranchComparison(state.activeSession.branchMeta, state.activeSession.history)
+    : null;
+  const branchSnapshot = {
+    id: `completed_${Date.now()}`,
+    caseId: state.activeCase.id,
+    caseName: state.activeCase.name,
+    history: JSON.parse(JSON.stringify(state.activeSession.history))
+  };
+  const currentCaseRef = state.activeCase;
 
   container.innerHTML = `
     <div class="glass-card" style="max-width:820px; margin:0 auto; padding:28px; display:flex; flex-direction:column; gap:20px;">
@@ -1124,6 +1273,7 @@ export function renderSessionCompletedWithoutEvaluation(container, persisted) {
       </div>
 
       ${renderVaultWriteFailureCard(persisted)}
+      ${renderBranchComparisonHTML(branchComparison)}
 
       <div style="display:flex; flex-direction:column; gap:8px;">
         <h4 style="font-size:0.88rem; font-weight:800; color:var(--text-bright);"><i class="fa-solid fa-comments"></i> 逐字對話回顧</h4>
@@ -1135,6 +1285,8 @@ export function renderSessionCompletedWithoutEvaluation(container, persisted) {
         <pre style="font-family:inherit; font-size:0.8rem; color:var(--text-main); white-space:pre-wrap; line-height:1.7; background:var(--nested-bg-medium); padding:14px; border-radius:8px; max-height:220px; overflow-y:auto;">${escHtml(formatSessionNotesForDisplay(notes, "（本次面談未撰寫日誌記錄）"))}</pre>
       </div>
 
+      ${renderReportBranchTimelineSectionHTML(state.activeSession.history)}
+
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <button class="btn btn-cyan" id="rp-noeval-export-btn"><i class="fa-solid fa-download"></i> 匯出面談日誌</button>
         <button class="btn" id="rp-noeval-export-html-btn" style="background:var(--surface-subtle); border:1px solid var(--border-default); color:var(--text-bright);"><i class="fa-solid fa-print"></i> 列印友善報告 (HTML/PDF)</button>
@@ -1145,6 +1297,7 @@ export function renderSessionCompletedWithoutEvaluation(container, persisted) {
   `;
 
   bindVaultRetryWrite();
+  bindReportBranchRetry(container, branchSnapshot, currentCaseRef);
 
   const exportBtn = document.getElementById("rp-noeval-export-btn");
   if (exportBtn) exportBtn.addEventListener("click", () => { AudioSynth.playClick(); exportSessionReport(null); });
@@ -1176,9 +1329,20 @@ export function renderSessionReport(container, report, persisted) {
     : `輔導能力評審報告（未存入保險箱）：${state.activeCase.name}`;
 
   const { empathy, changeTalk, actFlexibility, icfAccuracy, actionPlanning } = report.scores;
+  const branchComparison = state.activeSession.branchMeta
+    ? buildBranchComparison(state.activeSession.branchMeta, state.activeSession.history)
+    : null;
+  const branchSnapshot = {
+    id: `completed_${Date.now()}`,
+    caseId: state.activeCase.id,
+    caseName: state.activeCase.name,
+    history: JSON.parse(JSON.stringify(state.activeSession.history))
+  };
+  const currentCaseRef = state.activeCase;
 
   container.innerHTML = `
     ${renderVaultWriteFailureCard(persisted)}
+    ${branchComparison ? `<div style="margin-bottom: 18px;">${renderBranchComparisonHTML(branchComparison)}</div>` : ""}
     <div class="grid-2col" style="margin-bottom: 24px;">
       
       <!-- Left: Skills radar simulation & numerical scores -->
@@ -1281,9 +1445,11 @@ export function renderSessionReport(container, report, persisted) {
       </div>
 
     </div>
+    ${renderReportBranchTimelineSectionHTML(state.activeSession.history)}
   `;
 
   bindVaultRetryWrite();
+  bindReportBranchRetry(container, branchSnapshot, currentCaseRef);
 
   document.getElementById("rp-report-export-btn").addEventListener("click", () => exportSessionReport(report));
   document.getElementById("rp-report-export-html-btn").addEventListener("click", () => {

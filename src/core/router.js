@@ -346,7 +346,10 @@ export function initNavigation() {
 export function hasUnsavedInterview() {
   const s = state.activeSession;
   if (!s || s.vaultedAt) return false;
-  const hasTurns = Array.isArray(s.history) && s.history.length > 0;
+  const baseTurnCount = (s.branchMeta && Number.isFinite(s.branchMeta.branchUserIndex))
+    ? s.branchMeta.branchUserIndex
+    : 0;
+  const hasTurns = Array.isArray(s.history) && s.history.length > baseTurnCount;
   const notes = s.notes || {};
   const hasNotes = !!((notes.soap || "").trim() || (notes.icf || "").trim());
   return hasTurns || hasNotes;

@@ -8,6 +8,8 @@ import { hasEvaluation, computeCounselorRecord, radarPolygonPoints, practiceSupp
 import { renderAchievementsWall } from "../core/achievements.js";
 import { switchView } from "../core/router.js";
 import { formatAudioDuration, sanitizeVocalFeedback, renderVocalFeedbackCardHTML } from "../core/multimodalAudio.js";
+import { sanitizeBranchMeta, buildBranchComparison, createBranchSeed, resolveCaseForBranch, renderBranchComparisonHTML } from "../core/branchRetry.js";
+import { startRoleplaySession } from "./roleplayView.js";
 
 export function generateLongitudinalChartHTML(historySessions) {
   let dataPoints = [];
@@ -298,13 +300,14 @@ export function renderAnalytics(container) {
         ${historySessions.map(session => {
           const evaluated = hasEvaluation(session);
           const avgScore = evaluated ? Math.round((session.report.scores.empathy + session.report.scores.changeTalk + session.report.scores.actFlexibility + session.report.scores.icfAccuracy + session.report.scores.actionPlanning) / 5) : null;
+          const branchMeta = sanitizeBranchMeta(session.branchMeta);
           return `
             <div class="history-card" role="button" tabindex="0" data-activate aria-label="查看面談紀錄：${escHtml(session.caseName)}（${escHtml(session.date)}）" data-session-id="${escHtml(session.id)}">
               <div class="history-card-header">
                 <span class="history-card-avatar">${escHtml(session.caseAvatar)}</span>
                 <span class="history-card-date">${escHtml(session.date)}</span>
               </div>
-              <div class="history-card-name">${escHtml(session.caseName)}</div>
+              <div class="history-card-name">${escHtml(session.caseName)}${branchMeta ? ` <span class="history-branch-badge"><i class="fa-solid fa-code-branch" aria-hidden="true"></i> 分支重試 · 第 ${branchMeta.branchTurnNumber} 回合</span>` : ""}</div>
               <div class="history-card-diag">${escHtml(session.caseDiagnostic)}</div>
               <div class="history-card-scores">
                 ${evaluated ? `
@@ -742,13 +745,20 @@ export function showSessionDetailPopup(session, triggerEl = null) {
           </div>
         </div>
 
-        <!-- Section 2: Dialogue Transcript + Turn-by-Turn Supervisor Guidance (M11 / D27) -->
+        <!-- Section 2: Dialogue Transcript + Turn-by-Turn Supervisor Guidance (M11 / D27 + Phase 3 Item 4) -->
         <div class="popup-tab-content" id="popup-content-transcript" role="tabpanel" style="display:none;">
+          ${(() => {
+            const cmp = session.branchMeta ? buildBranchComparison(session.branchMeta, session.history) : null;
+            return cmp && cmp.status === "ready" ? `<div style="margin-bottom:12px;">${renderBranchComparisonHTML(cmp)}</div>` : "";
+          })()}
           <div class="chat-history-container" style="max-height: 380px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 12px; background: var(--nested-bg-medium); border-radius: 8px;">
-            ${session.history.map(msg => {
+            ${session.history.map((msg, idx) => {
               const isUser = msg.role === "user";
               const audioTag = (isUser && msg.inputMode === "audio")
                 ? `<span class="bubble-audio-tag"><i class="fa-solid fa-microphone-lines" aria-hidden="true"></i> 原音${Number.isFinite(msg.audioDurationSec) && msg.audioDurationSec > 0 ? " " + escHtml(formatAudioDuration(msg.audioDurationSec * 1000)) : ""}</span>`
+                : "";
+              const branchBtnMarkup = isUser
+                ? `<div style="margin-top:6px;"><button type="button" class="btn-branch-retry popup-branch-retry-btn" data-branch-user-index="${idx}"><i class="fa-solid fa-code-branch" aria-hidden="true"></i> 從此回合分支重試</button></div>`
                 : "";
               const hintMarkup = (!isUser && msg.coachHint)
                 ? `<div style="margin-top:8px; padding:8px 10px; background:rgba(6,182,212,0.08); border-left:3px solid var(--accent-cyan); border-radius:6px; font-size:0.78rem; color:var(--text-main); line-height:1.5;">
@@ -766,6 +776,7 @@ export function showSessionDetailPopup(session, triggerEl = null) {
                 <div class="chat-bubble ${isUser ? 'bubble-user' : 'bubble-assistant'}${msg.scripted ? ' bubble-scripted' : ''}" style="margin: 4px 0; max-width: 85%; ${isUser ? 'align-self: flex-end;' : 'align-self: flex-start;'}">
                   <div class="bubble-meta">${isUser ? "輔導員 (你)" : escHtml(session.caseName)}${msg.scripted ? `<span class="bubble-scripted-tag"><i class="fa-solid fa-clapperboard"></i> 示範劇本</span>` : ""}${audioTag}</div>
                   <div class="bubble-text" style="font-size:0.85rem; line-height:1.5;">${escHtml(msg.text)}</div>
+                  ${branchBtnMarkup}
                   ${vocalMarkup}
                   ${hintMarkup}
                 </div>
@@ -842,6 +853,24 @@ export function showSessionDetailPopup(session, triggerEl = null) {
 
   overlay.querySelector("#popup-close-btn").addEventListener("click", closePopup);
   overlay.querySelector("#popup-close-confirm-btn").addEventListener("click", closePopup);
+
+  overlay.querySelectorAll(".popup-branch-retry-btn[data-branch-user-index]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = parseInt(btn.getAttribute("data-branch-user-index"), 10);
+      if (!Number.isFinite(idx) || idx < 0) return;
+      const targetCase = resolveCaseForBranch(session, state.cases);
+      const seed = createBranchSeed(session, idx, targetCase);
+      if (!seed) return;
+      closePopup();
+      document.querySelectorAll(".nav-item").forEach((n) => {
+        const isArena = n.getAttribute("data-target") === "arena";
+        n.classList.toggle("active", isArena);
+        if (isArena) n.setAttribute("aria-current", "page");
+        else n.removeAttribute("aria-current");
+      });
+      startRoleplaySession(targetCase, { branchSeed: seed });
+    });
+  });
 
   // Trigger animation show & trap focus
   setTimeout(() => {
