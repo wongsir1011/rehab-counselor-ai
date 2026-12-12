@@ -245,3 +245,7 @@ PRD v4（2026-08-29 批准）新增之全部能力均已於 Milestones 7–12 �
 ### Phase 3 項目 1：真實語音多模態升級（Gemini 原生音訊） [Completed ✅]
 - **雙軌語音輸入切換與誠實閘控**：新增 `src/core/multimodalAudio.js` 並升級 `speechEngine.js`、`settingsView.js` 與 `roleplayView.js`，支援於設定頁及面談室內切換 **Web Speech STT** 與 **Gemini 原生音訊（`MediaRecorder` 最長 60 秒／10MB，單一麥克風串流共用 FFT 頻譜）**；無 API 金鑰或環境不支援時誠實提示並維持現有模式，絕不偽造轉錄或語氣評核。
 - **單次往返 4 合 1 原音臨床分析（ADR-0002）**：`geminiService.js` 新增 `generateClientReplyFromAudio()`，沿用 `x-goog-api-key` Header 與單次每日額度計數，單次送出音訊 `inlineData` 並強制結構化回傳廣東話逐字稿（`transcript`）、聲學語氣／語速停頓／同理溫度評核（`vocalFeedback`）、案主回應、臨床督導建議與 `icfClues`；原始音訊僅存記憶體不寫入本機保險箱，`vocalFeedback` 完整保存並納入 Analytics 詳情彈窗、Markdown 與 HTML/PDF 臨床督導報告（實機真實麥克風＋真實 Gemini 金鑰粵語聲學準確度仍待擁有者線下驗收）。
+
+### Phase 3 項目 4：面談關鍵點分支重試（Branch & Retry Deliberate Practice） [Completed ✅]
+- **雙入口建立分支與無損脈絡**：新增 `src/core/branchRetry.js` 並串接 `roleplayView.js`、`analyticsView.js` 與 `router.js`，同工可於結束報告頁（含線上評估報告與離線完成頁）或學習歷程詳情彈窗點選任一輔導員回合建立獨立練習分支，保留分支點前的完整對話脈絡與最後督導提示而不自動重播 TTS，亦不會於尚未送出新回合前誤觸未儲存離開警告，原場次紀錄完整保存不覆寫。
+- **刻意練習前後雙欄對比與審計保存**：分支室提供原版介入回顧與「填回原話以便微調」；送出新回應（支援純文字與原生音訊）後即時顯示「原版介入 vs 分支重試」雙欄對比卡，並經 `sanitize.js` 白名單持久化至保險箱（不需升級 `DB_VERSION`）及納入 Analytics 詳情彈窗、Markdown 與 A4 HTML/PDF 臨床督導報告。

@@ -4,6 +4,26 @@
 
 ---
 
+## [v20261212_v37_phase3_branch_retry] - 2026-12-12（香港時間）
+
+### 🌿 Phase 3 項目 4：面談關鍵點分支重試（Branch & Retry Deliberate Practice）
+
+實作刻意練習（Deliberate Practice）關鍵回合重試機制：同工可於結束面談後或查閱歷史紀錄時，從任意失手或關鍵回合建立獨立練習分支，在不覆寫原場次的情況下嘗試不同回應技巧／語氣並並排對比案主反應。
+
+*   **分支核心邏輯與資料邊界（`src/core/branchRetry.js`、`src/utils/sanitize.js`、`src/core/router.js`）**
+    *   新增 `src/core/branchRetry.js`（僅依賴 `sanitize.js`，維持 25 支無循環 DAG）：提供 `extractRetryableTurns()`（安全深拷貝 `priorHistory`）、`createBranchSeed()`、`buildBranchComparison()`、`resolveCaseForBranch()`（命中現有個案或為已刪除的自訂個案安全重建最小情境）、`sanitizeBranchMeta()`，以及全面 `escHtml()` 逸出之時間軸／回顧面板／雙欄對比卡渲染器。
+    *   `sanitize.js` 的 `sanitizeSessionRecord()` 新增內部純白名單 `sanitizeSessionBranchMeta()`，於備份還原時完整保留且邊界截斷 `branchMeta`（不需更動 IndexedDB `DB_VERSION = 2`）。
+    *   `router.js` 調整 `hasUnsavedInterview()`：僅於 `history.length > branchUserIndex` 或撰寫新筆記時觸發未儲存離開守衛，剛開啟分支尚未發言不會誤攔截。
+*   **面談室、報告頁、學習歷程與督導匯出整合（`roleplayView.js`、`analyticsView.js`、`exportReport.js`、`index.css`）**
+    *   `roleplayView.js` 擴充 `startRoleplaySession(selectedCase, { branchSeed })`：靜態重播前段脈絡（標記「歷史脈絡」且不重複自動朗讀 TTS）、顯示分岐點分隔線 `#rp-branch-divider`、呈現原版介入回顧卡與「填回原話以便微調」（`#rp-branch-prefill-btn`），送出純文字或原生音訊重試後即時顯示 `#rp-branch-comparison-card` 雙欄對比，並於線上／離線報告頁底部掛載 `#rp-report-branch-section` 關鍵回合時間軸。
+    *   `analyticsView.js` 為分支場次加上 `.history-branch-badge` 徽章、於歷史詳情彈窗顯示對比卡並於每一則輔導員氣泡提供「從此回合分支重試」（`.popup-branch-retry-btn`）。
+    *   `exportReport.js` 的 Markdown 與獨立 A4 HTML/PDF 督導報告同步納入「關鍵回合分支對比」區塊（零 `<script>` 標籤、全逸出）；`index.css` 新增深／淺雙主題兼容樣式。
+*   **自動化測試與驗證結果**
+    *   新增 `tests/phase3_branch_retry.test.mjs`（5 項單元、白名單、XSS 逸出與守衛邊界測試）及 `e2e/app.spec.mjs` 測試 8（2 回合面談 → 報告時間軸建立分支 → 填回原話與微調送出 → 即時雙欄對比 → Analytics 歷史徽章與從歷史開啟分支）。
+    *   **驗證狀態**：`npm run check`（**61/61** 項 Node 測試＋27 檔語法／DAG 無循環檢查）、`npm run build`（Vite）與 `npm run test:e2e`（實機 Chrome **8/8** 通過，41.3s）全數綠燈。
+
+---
+
 ## [v20261212_v36_phase3_gemini_native_audio] - 2026-12-12（香港時間）
 
 ### 🎙️ Phase 3 項目 1：真實語音多模態升級（Gemini 原生音訊）

@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-12 HKT (UTC+8) — Phase 3 項目 1「Gemini 原生音訊多模態」完成：新增 `src/core/multimodalAudio.js` 與 `generateClientReplyFromAudio()`（MediaRecorder 原音直傳 Gemini `inlineData` 單次往返同時回傳廣東話逐字稿 `transcript`、聲學語氣評核 `vocalFeedback`、案主回應、督導提示與 ICF 線索，原始音訊僅存記憶體不寫入保險箱）；連同既有測試共計 56 項自動化單元／安全／DAG 測試與 7 項 Playwright E2E。
+> **Last Reconciled**: 2026-12-12 HKT (UTC+8) — Phase 3 項目 4「面談關鍵點分支重試（Branch & Retry）」完成：新增 `src/core/branchRetry.js`，支援從結束報告與 Analytics 歷程任一回合開啟保留前段脈絡的獨立練習分支，不覆寫原場次紀錄，即時渲染「原版介入 vs 分支重試」雙欄對比卡並寫入保險箱、備份與 Markdown／A4 HTML/PDF 督導報告；全站共 25 支無循環 live JS 模組與 61 項自動化單元測試。
 
 ---
 
@@ -34,7 +34,7 @@ graph TD
 | `index.css` | Locally imports `@fortawesome/fontawesome-free/css/all.min.css` (woff2 webfonts bundled offline by Vite), Glassmorphism design system, dark/light semantic tokens, accessibility & reduced-motion styles. |
 | `public/manifest.json` / `public/sw.js` / `public/icon.svg` | Offline-First PWA Web App Manifest, Service Worker (Network-First navigations + Cache-First same-origin static assets; never caches POST or cross-origin AI requests), and vector app emblem. |
 | `LICENSE` | MIT License at repository root. |
-| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (7 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + supervisor coachHint audit trail + Part B ICF capture, DB v2 cross-reload persistence, true `setOffline(true)` PWA reload, and Gemini native multimodal audio turn + Analytics persistence). |
+| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (8 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + coachHint + Part B ICF capture, DB v2 cross-reload persistence, true `setOffline(true)` PWA reload, Gemini native multimodal audio turn, and Phase 3 Item 4 Branch & Retry deliberate practice). |
 | `vite.config.js` / `package.json` | Lightweight Vite static bundler (`dist/` output, content-hashed assets, zero runtime framework dependencies). |
 | `src/main.js` | Thin entrypoint registering all 6 view renderers into `router.js` and booting `initApp()`. |
 | `src/core/state.js` | Central reactive `state` store, `BUILTIN_CASE_IDS`, `normalizeTheoryProgress()`, `t()`, and static chrome helpers. |
@@ -43,6 +43,7 @@ graph TD
 | `src/core/vaultController.js` | Vault boot hydration, persistence bridges (`persistCompletedSession`/`persistCustomCases`), backup/restore UI wiring. |
 | `src/core/speechEngine.js` | Cantonese dual-engine TTS router (MiniMax + Web Speech), continuous STT, MediaRecorder Gemini native audio controller, and single-stream FFT audio visualizer. |
 | `src/core/multimodalAudio.js` | Phase 3 Item 1 pure core: voice input mode normalization & capability gating (`resolveEffectiveVoiceInputMode`), MIME negotiation & allow-list validation, 8KB-chunk base64 encoder, bounded `sanitizeVocalFeedback()`, and escaped vocal feedback card renderer. |
+| `src/core/branchRetry.js` | Phase 3 Item 4 pure core: deliberate-practice turn pairing (`extractRetryableTurns`), immutable branch seeding (`createBranchSeed`), original-vs-retried side-by-side comparison (`buildBranchComparison`), missing-case fallback resolution (`resolveCaseForBranch`), bounded `sanitizeBranchMeta()`, and shared escaped timeline/comparison HTML renderers. |
 | `src/core/audioSynth.js` | Web Audio API sound synthesizer and confetti triggers. |
 | `src/core/a11y.js` | M10/D24 accessibility runtime: `prefersReducedMotion()`, `initA11yRuntime()` (delegated `[data-activate]` + `MutationObserver` silencing decorative FA icons), `bindRovingNavigation()`, `updateZoneAccessibleName()`, `enhanceModalDialog()`. |
 | `src/core/riskProtocol.js` | M11/D25 HK clinical risk-disclosure detection (`detectRiskInText`), case risk profile normalization (`getCaseRiskProfile`), `HK_CRISIS_CONTACTS`, and in-room escalation panel HTML (`renderRiskEscalationPanelHTML`). |

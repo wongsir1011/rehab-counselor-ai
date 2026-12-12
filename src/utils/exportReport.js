@@ -3,6 +3,7 @@ import { escHtml } from "./sanitize.js";
 import { state } from "../core/state.js";
 import { hasEvaluation, radarPolygonPoints, PRACTICE_SUPPORT_NOTICE } from "../core/record.js";
 import { formatAudioDuration, sanitizeVocalFeedback } from "../core/multimodalAudio.js";
+import { sanitizeBranchMeta, buildBranchComparison } from "../core/branchRetry.js";
 
 /**
  * Pure Markdown builder (unit-testable).
@@ -46,6 +47,17 @@ export function buildSessionReportMarkdown(report, sessionData) {
   const diagnostic = sessionData.diagnostic || "未知診斷";
   const dateStr = sessionData.date || new Date().toLocaleString("zh-HK");
 
+  const branchComparison = sessionData.branchMeta
+    ? buildBranchComparison(sessionData.branchMeta, historyData)
+    : null;
+  const branchSectionMarkdown = (branchComparison && branchComparison.status === "ready" && branchComparison.retried)
+    ? `## 🌿 刻意練習：關鍵回合分支對比（第 ${branchComparison.turnNumber} 回合）\n` +
+      `- **原版輔導員回應**：${branchComparison.original.userText}\n` +
+      `- **原版案主反應**：${branchComparison.original.clientReply || "（無記錄）"}\n` +
+      `- **分支重試回應**：${branchComparison.retried.userText}\n` +
+      `- **分支案主新反應**：${branchComparison.retried.clientReply}\n\n`
+    : "";
+
   return `# RehabCounselor AI - 復康輔導與督導評核報告\n\n` +
     `案主姓名：${caseName}\n` +
     `就業診斷：${diagnostic}\n` +
@@ -63,6 +75,7 @@ export function buildSessionReportMarkdown(report, sessionData) {
       : `## 📊 督導評估成績\n` +
         `本次面談在**離線示範模式**下進行，沒有 AI 臨床評估，因此沒有評分與督導總結。\n` +
         `以下的逐字紀錄與面談日誌為真實內容。\n\n`) +
+    branchSectionMarkdown +
     `## 📝 同工面談日誌記錄\n` +
     `### SOAP 日誌：\n${soapNotes}\n\n` +
     `### ICF 臨床評估表：\n${icfNotes}\n\n` +
@@ -73,6 +86,7 @@ export function buildSessionReportMarkdown(report, sessionData) {
 }
 
 function resolveExportContext(historicalSession) {
+  const rawBranch = historicalSession ? historicalSession.branchMeta : (state.activeSession ? state.activeSession.branchMeta : null);
   return {
     caseName: historicalSession ? historicalSession.caseName : (state.activeCase ? state.activeCase.name : "未知個案"),
     history: historicalSession ? historicalSession.history : (state.activeSession ? state.activeSession.history : []),
@@ -81,7 +95,8 @@ function resolveExportContext(historicalSession) {
       ? (historicalSession.caseDiagnostic || "未知診斷")
       : (state.activeCase ? (state.activeCase.health_condition || state.activeCase.diagnostic || "未知診斷") : "未知診斷"),
     date: historicalSession ? historicalSession.date : new Date().toLocaleString("zh-HK"),
-    counselorName: (state.userName || "").trim() || "職業復康輔導同工"
+    counselorName: (state.userName || "").trim() || "職業復康輔導同工",
+    branchMeta: sanitizeBranchMeta(rawBranch)
   };
 }
 
@@ -234,6 +249,11 @@ export function buildSessionReportHTML(report, sessionData) {
     .badge-audio { display: inline-block; margin-left: 6px; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: #ecfeff; color: #0e7490; border: 1px solid #06b6d4; }
     .vocal-note { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #f5f3ff; border-left: 3px solid #6d28d9; font-size: 11.5px; color: #3b0764; }
     .vocal-note-obs { margin-top: 3px; color: #1e293b; }
+    .branch-compare-card { border: 1.5px solid #06b6d4; background: #f0fdfa; }
+    .branch-compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+    .branch-compare-col { background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; font-size: 12.5px; }
+    .branch-compare-col h3 { font-size: 13px; margin: 0 0 6px 0; color: #0f172a; }
+    .branch-compare-col p { margin: 4px 0; color: #1e293b; }
     .muted { color: #94a3b8; }
     .signoff { border: 1.5px dashed #94a3b8; border-radius: 8px; padding: 14px 16px; margin-top: 18px; break-inside: avoid; }
     .signoff-lines { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; font-size: 13px; color: #334155; }
@@ -258,6 +278,27 @@ export function buildSessionReportHTML(report, sessionData) {
       </div>
     </header>
     <div class="notice-box">ℹ️ ${escHtml(PRACTICE_SUPPORT_NOTICE)}${hasScripted ? " 本次對話含［示範劇本］回合。" : ""}</div>
+    ${(() => {
+      const cmp = sessionData.branchMeta ? buildBranchComparison(sessionData.branchMeta, historyData) : null;
+      if (!cmp || cmp.status !== "ready" || !cmp.retried) return "";
+      return `
+        <section class="card branch-compare-card">
+          <h2>刻意練習：關鍵回合分支對比（第 ${escHtml(cmp.turnNumber)} 回合）</h2>
+          <div class="branch-compare-grid">
+            <div class="branch-compare-col">
+              <h3>原版介入</h3>
+              <p><strong>輔導員原回應：</strong>${escHtml(cmp.original.userText)}</p>
+              <p><strong>案主原反應：</strong>${escHtml(cmp.original.clientReply || "（無記錄）")}</p>
+            </div>
+            <div class="branch-compare-col">
+              <h3>分支重試</h3>
+              <p><strong>調整後回應：</strong>${escHtml(cmp.retried.userText)}</p>
+              <p><strong>案主新反應：</strong>${escHtml(cmp.retried.clientReply)}</p>
+            </div>
+          </div>
+        </section>
+      `;
+    })()}
     ${evaluationSection}
     <section class="notes-grid">
       <div class="card" style="margin-bottom:0;">
@@ -297,7 +338,8 @@ export function exportSessionReport(report, historicalSession = null) {
     history: ctx.history,
     notes: ctx.notes,
     diagnostic: ctx.diagnostic,
-    date: ctx.date
+    date: ctx.date,
+    branchMeta: ctx.branchMeta
   });
   const cleanDate = ctx.date.replace(/[\/\s:]/g, "-");
   triggerFileDownload(content, "text/markdown;charset=utf-8", `RehabCounselor_Report_${ctx.caseName}_${cleanDate}.md`);

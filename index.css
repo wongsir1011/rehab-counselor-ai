@@ -4736,6 +4736,215 @@ body {
   display: none;
 }
 
+/* Phase 3 Item 4: Branch & Retry Deliberate Practice */
+.branch-panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  border-left: 3px solid var(--accent-cyan);
+}
+.branch-panel-card.branch-comparison-ready {
+  border-color: rgba(16, 185, 129, 0.4);
+  border-left-color: var(--accent-green);
+}
+.branch-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent-cyan);
+}
+.branch-panel-card.branch-comparison-ready .branch-panel-header {
+  color: var(--accent-green);
+}
+.branch-review-grid,
+.branch-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.branch-review-item,
+.branch-col {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--nested-bg-light);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.76rem;
+  line-height: 1.5;
+  color: var(--text-main);
+}
+.branch-col-original {
+  border-left: 3px solid var(--text-muted);
+}
+.branch-col-retried {
+  border-left: 3px solid var(--accent-green);
+}
+.branch-col-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--text-bright);
+  margin-bottom: 4px;
+}
+.branch-col-block {
+  margin-top: 4px;
+}
+.branch-review-label {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.branch-review-item p,
+.branch-col-block p {
+  margin: 2px 0 0 0;
+  color: var(--text-main);
+}
+.branch-review-hint {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  padding-top: 4px;
+  border-top: 1px dashed var(--border-subtle);
+}
+.branch-offline-note {
+  font-size: 0.73rem;
+  color: var(--accent-amber);
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px dashed rgba(245, 158, 11, 0.35);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin: 0;
+}
+.btn-branch-prefill,
+.btn-branch-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(6, 182, 212, 0.45);
+  background: rgba(6, 182, 212, 0.12);
+  color: var(--accent-cyan);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+.btn-branch-prefill:hover,
+.btn-branch-retry:hover {
+  background: rgba(6, 182, 212, 0.22);
+  transform: translateY(-1px);
+}
+.branch-point-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0;
+  padding: 6px 10px;
+  border-top: 1px dashed var(--accent-cyan);
+  border-bottom: 1px dashed var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.08);
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--accent-cyan);
+}
+.bubble-branch-context {
+  opacity: 0.82;
+}
+.bubble-context-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  background: var(--nested-bg-dark);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+}
+.branch-timeline-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+}
+.branch-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.branch-timeline-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--nested-bg-light);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.branch-timeline-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.branch-timeline-meta .btn-branch-retry {
+  margin-left: auto;
+}
+.branch-turn-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(124, 58, 237, 0.16);
+  color: var(--accent-purple);
+  border: 1px solid rgba(124, 58, 237, 0.35);
+}
+.branch-timeline-pair {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.branch-timeline-client {
+  color: var(--text-muted);
+}
+.branch-timeline-hint {
+  font-size: 0.72rem;
+  color: var(--accent-cyan);
+}
+.history-branch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--accent-cyan);
+  background: rgba(6, 182, 212, 0.12);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  vertical-align: middle;
+}
+@media (max-width: 720px) {
+  .branch-review-grid,
+  .branch-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -360,4 +360,75 @@ test.describe("RehabCounselor AI E2E Verification", () => {
     expect(pageErrors).toEqual([]);
     await audioPage.close();
   });
+
+  test("8. Phase 3 Item 4 Branch & Retry: report timeline branching, prefill, side-by-side comparison & Analytics branch launch", async ({ page }) => {
+    const pageErrors = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/");
+    await page.locator('.nav-item[data-target="arena"]').click();
+    // case_01 ("阿強") has 3 scripted offline turns
+    await page.locator("#dossier-cards-grid .dossier-card .start-roleplay-trigger").first().click();
+
+    // Complete 2 offline turns
+    await page.locator("#rp-text-input").fill("第一回合：你好阿強，最近點呀？");
+    await page.locator("#rp-send-btn").click();
+    await expect(page.locator("#rp-send-btn")).toBeEnabled({ timeout: 6000 });
+    await expect(page.locator("#rp-chat-history .bubble-ai")).toHaveCount(2);
+
+    await page.locator("#rp-text-input").fill("第二回合：你應該快啲搵工啦。");
+    await page.locator("#rp-send-btn").click();
+    await expect(page.locator("#rp-send-btn")).toBeEnabled({ timeout: 6000 });
+    await expect(page.locator("#rp-chat-history .bubble-ai")).toHaveCount(3);
+
+    // End offline session -> verify turn timeline renders Turn 1 & Turn 2 branch triggers
+    page.once("dialog", async (dialog) => {
+      await dialog.accept();
+    });
+    await page.locator("#rp-end-session-btn").click();
+    await expect(page.locator("#rp-report-branch-section")).toBeVisible({ timeout: 5000 });
+    const branchBtns = page.locator("#rp-report-branch-section .btn-branch-retry");
+    await expect(branchBtns).toHaveCount(2);
+
+    // Branch from Turn 2
+    await branchBtns.nth(1).click();
+    await expect(page.locator("#view-title")).toContainText("分支重試（第 2 回合）");
+    await expect(page.locator("#rp-branch-divider")).toBeVisible();
+    await expect(page.locator("#rp-branch-panel")).toContainText("第二回合：你應該快啲搵工啦。");
+
+    // Prior context bubbles rendered without requiring fresh submission
+    await expect(page.locator("#rp-chat-history .bubble-branch-context")).toHaveCount(3);
+
+    // Prefill original line and revise before submitting retried turn
+    await page.locator("#rp-branch-prefill-btn").click();
+    await expect(page.locator("#rp-text-input")).toHaveValue("第二回合：你應該快啲搵工啦。");
+    await page.locator("#rp-text-input").fill("第二回合重試：我聽到你覺得搵工好大壓力，我哋先傾下你最擔心咩。");
+    await page.locator("#rp-send-btn").click();
+    await expect(page.locator("#rp-send-btn")).toBeEnabled({ timeout: 6000 });
+
+    // Side-by-side comparison renders immediately after retried turn completes
+    await expect(page.locator("#rp-branch-comparison-card")).toBeVisible();
+    await expect(page.locator("#rp-branch-comparison-card")).toContainText("原版介入");
+    await expect(page.locator("#rp-branch-comparison-card")).toContainText("分支重試");
+    await expect(page.locator("#rp-branch-comparison-card")).toContainText("第二回合重試：我聽到你覺得搵工好大壓力");
+
+    // End branch session -> verify persisted badge & comparison in Analytics, plus popup branch button
+    page.once("dialog", async (dialog) => {
+      await dialog.accept();
+    });
+    await page.locator("#rp-end-session-btn").click();
+    await expect(page.locator("#rp-report-branch-section")).toBeVisible({ timeout: 5000 });
+
+    await page.locator('.nav-item[data-target="analytics"]').click();
+    await expect(page.locator(".history-card").first().locator(".history-branch-badge")).toBeVisible();
+    await page.locator(".history-card").first().click();
+    await page.locator("#tab-popup-transcript").click();
+    await expect(page.locator("#popup-content-transcript #rp-branch-comparison-card")).toBeVisible();
+
+    // Launch a new branch directly from Analytics history popup Turn 1
+    await page.locator("#popup-content-transcript .popup-branch-retry-btn").first().click();
+    await expect(page.locator("#view-title")).toContainText("分支重試（第 1 回合）");
+    await expect(page.locator("#rp-branch-divider")).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
 });
