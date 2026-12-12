@@ -786,11 +786,13 @@ export function renderMITab(container) {
     // Attach card click handlers
     const cards = container.querySelectorAll(".oars-option-card");
     const nextBtn = document.getElementById("mi-next-btn");
+    let answered = false;
 
     cards.forEach(card => {
-      card.addEventListener("click", (e) => {
+      card.addEventListener("click", async (e) => {
         // If already answered, ignore further clicks
-        if (nextBtn.style.display === "inline-flex") return;
+        if (answered || nextBtn.style.display === "inline-flex") return;
+        answered = true;
 
         const idx = parseInt(card.getAttribute("data-idx"));
         const option = gameData.options[idx];
@@ -800,8 +802,8 @@ export function renderMITab(container) {
         // Calculate and add score
         state.miGameScore += option.score;
 
-        // M12 / D26：逐題持久化作答紀錄至 IndexedDB 保險箱
-        persistPracticeAttempt({
+        // M12 / D26：啟動逐題持久化作答紀錄至 IndexedDB 保險箱，先顯示即時回饋再等落地後顯示「下一關」
+        const attemptPromise = persistPracticeAttempt({
           kind: "mi_drill",
           itemId: gameData.id || `mi_q_${state.miGameIndex}`,
           correct: isCorrect,
@@ -838,7 +840,9 @@ export function renderMITab(container) {
           }
         });
 
-        // Show next button
+        await attemptPromise;
+
+        // Show next button only after IndexedDB transaction resolves
         nextBtn.style.display = "inline-flex";
         nextBtn.focus();
       });

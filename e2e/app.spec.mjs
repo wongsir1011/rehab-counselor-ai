@@ -154,6 +154,7 @@ test.describe("RehabCounselor AI E2E Verification", () => {
 
   test("5. M12 DB v2 practice_attempts persists wrong MI OARS item across page reload", async ({ page }) => {
     await page.goto("/");
+    await expect(page.locator("#view-title")).not.toHaveText("加載中...");
     await page.locator('.nav-item[data-target="theory"]').click();
     await page.locator("#tab-btn-mi").click();
     await page.locator("#sub-tab-test").click();
@@ -163,8 +164,9 @@ test.describe("RehabCounselor AI E2E Verification", () => {
     await adviceCard.click();
     await expect(page.locator("#mi-next-btn")).toBeVisible();
 
-    // Reload browser and confirm IndexedDB v2 surfaces wrong-item review mode
+    // Reload browser and confirm IndexedDB v2 finishes hydrating and surfaces wrong-item review mode
     await page.reload();
+    await expect(page.locator("#view-title")).not.toHaveText("加載中...");
     await page.locator('.nav-item[data-target="theory"]').click();
     await page.locator("#tab-btn-mi").click();
     await page.locator("#sub-tab-test").click();
