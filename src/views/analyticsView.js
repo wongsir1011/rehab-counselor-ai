@@ -7,6 +7,7 @@ import { enhanceModalDialog } from "../core/a11y.js";
 import { hasEvaluation, computeCounselorRecord, radarPolygonPoints, practiceSupportNoticeHTML } from "../core/record.js";
 import { renderAchievementsWall } from "../core/achievements.js";
 import { switchView } from "../core/router.js";
+import { formatAudioDuration, sanitizeVocalFeedback, renderVocalFeedbackCardHTML } from "../core/multimodalAudio.js";
 
 export function generateLongitudinalChartHTML(historySessions) {
   let dataPoints = [];
@@ -746,15 +747,26 @@ export function showSessionDetailPopup(session, triggerEl = null) {
           <div class="chat-history-container" style="max-height: 380px; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 12px; background: var(--nested-bg-medium); border-radius: 8px;">
             ${session.history.map(msg => {
               const isUser = msg.role === "user";
+              const audioTag = (isUser && msg.inputMode === "audio")
+                ? `<span class="bubble-audio-tag"><i class="fa-solid fa-microphone-lines" aria-hidden="true"></i> 原音${Number.isFinite(msg.audioDurationSec) && msg.audioDurationSec > 0 ? " " + escHtml(formatAudioDuration(msg.audioDurationSec * 1000)) : ""}</span>`
+                : "";
               const hintMarkup = (!isUser && msg.coachHint)
                 ? `<div style="margin-top:8px; padding:8px 10px; background:rgba(6,182,212,0.08); border-left:3px solid var(--accent-cyan); border-radius:6px; font-size:0.78rem; color:var(--text-main); line-height:1.5;">
                      <strong style="color:var(--accent-cyan);"><i class="fa-solid fa-user-tie"></i> 當時 AI 督導提示：</strong><br>${escHtml(msg.coachHint).replace(/\n/g, "<br>")}
                    </div>`
                 : "";
+              const vf = !isUser ? sanitizeVocalFeedback(msg.vocalFeedback) : null;
+              const vocalMarkup = vf
+                ? `<div class="vocal-feedback-card" style="margin-top:8px;">
+                     <div class="vocal-feedback-header"><span><i class="fa-solid fa-wave-square" aria-hidden="true"></i> AI 聲學語氣評核</span></div>
+                     <div class="vocal-feedback-body">${renderVocalFeedbackCardHTML(vf)}</div>
+                   </div>`
+                : "";
               return `
                 <div class="chat-bubble ${isUser ? 'bubble-user' : 'bubble-assistant'}${msg.scripted ? ' bubble-scripted' : ''}" style="margin: 4px 0; max-width: 85%; ${isUser ? 'align-self: flex-end;' : 'align-self: flex-start;'}">
-                  <div class="bubble-meta">${isUser ? "輔導員 (你)" : escHtml(session.caseName)}${msg.scripted ? `<span class="bubble-scripted-tag"><i class="fa-solid fa-clapperboard"></i> 示範劇本</span>` : ""}</div>
+                  <div class="bubble-meta">${isUser ? "輔導員 (你)" : escHtml(session.caseName)}${msg.scripted ? `<span class="bubble-scripted-tag"><i class="fa-solid fa-clapperboard"></i> 示範劇本</span>` : ""}${audioTag}</div>
                   <div class="bubble-text" style="font-size:0.85rem; line-height:1.5;">${escHtml(msg.text)}</div>
+                  ${vocalMarkup}
                   ${hintMarkup}
                 </div>
               `;

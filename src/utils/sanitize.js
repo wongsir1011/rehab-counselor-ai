@@ -158,6 +158,22 @@ export function sanitizeImportedCase(raw) {
 }
 
 /**
+ * Internal allow-list cleaner for vocalFeedback inside session history (keeps sanitize.js zero-dependency).
+ */
+function sanitizeSessionVocalFeedback(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const clean = (v, maxLen) => (typeof v === "string"
+    ? v.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLen)
+    : "");
+  const tone = clean(raw.tone, 40);
+  const pace = clean(raw.pace, 40);
+  const empathyWarmth = clean(raw.empathyWarmth, 40);
+  const observation = clean(raw.observation, 260);
+  if (!tone && !pace && !empathyWarmth && !observation) return null;
+  return { tone, pace, empathyWarmth, observation };
+}
+
+/**
  * Rebuild a session record from a strict allow-list (used during backup restore).
  * Returns null if the record lacks a valid string id.
  */
@@ -169,13 +185,23 @@ export function sanitizeSessionRecord(raw) {
     ? raw.history
         .filter(h => h && typeof h === "object" && typeof h.text === "string")
         .map(h => {
+          const isUser = h.role === "user";
           const entry = {
-            role: h.role === "user" ? "user" : "model",
+            role: isUser ? "user" : "model",
             text: h.text
           };
-          if (h.scripted === true) entry.scripted = true;
-          if (typeof h.coachHint === "string" && h.coachHint.trim()) {
-            entry.coachHint = h.coachHint;
+          if (isUser) {
+            if (h.inputMode === "audio") entry.inputMode = "audio";
+            if (typeof h.audioDurationSec === "number" && Number.isFinite(h.audioDurationSec) && h.audioDurationSec > 0) {
+              entry.audioDurationSec = Math.min(300, Math.max(1, Math.round(h.audioDurationSec)));
+            }
+          } else {
+            if (h.scripted === true) entry.scripted = true;
+            if (typeof h.coachHint === "string" && h.coachHint.trim()) {
+              entry.coachHint = h.coachHint;
+            }
+            const vf = sanitizeSessionVocalFeedback(h.vocalFeedback);
+            if (vf) entry.vocalFeedback = vf;
           }
           return entry;
         })

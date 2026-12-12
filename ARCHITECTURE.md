@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-08 HKT (UTC+8) — Part B 臨床功能升級完成：關閉歷史 D12 落差，於面談室即時抽取並一鍵收錄 ICF 維度線索（`src/core/icfClues.js` ＋ Gemini 單次往返 `icfClues`），並新增督導專用列印友善獨立 HTML/PDF 審閱報告（`buildSessionReportHTML` 含嵌入式 SVG 雷達圖、雙筆記欄、逐回合對話與 AI 督導提示對照表、真人督導簽署欄）；連同 Part A 共計 51 項自動化測試與 6 項 Playwright 實機 E2E 通過
+> **Last Reconciled**: 2026-12-12 HKT (UTC+8) — Phase 3 項目 1「Gemini 原生音訊多模態」完成：新增 `src/core/multimodalAudio.js` 與 `generateClientReplyFromAudio()`（MediaRecorder 原音直傳 Gemini `inlineData` 單次往返同時回傳廣東話逐字稿 `transcript`、聲學語氣評核 `vocalFeedback`、案主回應、督導提示與 ICF 線索，原始音訊僅存記憶體不寫入保險箱）；連同既有測試共計 56 項自動化單元／安全／DAG 測試與 7 項 Playwright E2E。
 
 ---
 
@@ -34,14 +34,15 @@ graph TD
 | `index.css` | Locally imports `@fortawesome/fontawesome-free/css/all.min.css` (woff2 webfonts bundled offline by Vite), Glassmorphism design system, dark/light semantic tokens, accessibility & reduced-motion styles. |
 | `public/manifest.json` / `public/sw.js` / `public/icon.svg` | Offline-First PWA Web App Manifest, Service Worker (Network-First navigations + Cache-First same-origin static assets; never caches POST or cross-origin AI requests), and vector app emblem. |
 | `LICENSE` | MIT License at repository root. |
-| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (6 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + supervisor coachHint audit trail, DB v2 cross-reload persistence, and true `setOffline(true)` PWA reload). |
+| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (7 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + supervisor coachHint audit trail + Part B ICF capture, DB v2 cross-reload persistence, true `setOffline(true)` PWA reload, and Gemini native multimodal audio turn + Analytics persistence). |
 | `vite.config.js` / `package.json` | Lightweight Vite static bundler (`dist/` output, content-hashed assets, zero runtime framework dependencies). |
 | `src/main.js` | Thin entrypoint registering all 6 view renderers into `router.js` and booting `initApp()`. |
 | `src/core/state.js` | Central reactive `state` store, `BUILTIN_CASE_IDS`, `normalizeTheoryProgress()`, `t()`, and static chrome helpers. |
 | `src/core/record.js` | Single pure derivation engine (`computeCounselorRecord`, `hasEvaluation`, `radarPolygonPoints`, `evaluateAchievement`). |
 | `src/core/router.js` | View registry & dispatcher (`switchView`), boot lifecycle, unsaved-interview guard, and failure cards. |
 | `src/core/vaultController.js` | Vault boot hydration, persistence bridges (`persistCompletedSession`/`persistCustomCases`), backup/restore UI wiring. |
-| `src/core/speechEngine.js` | Cantonese dual-engine TTS router (MiniMax + Web Speech), continuous STT, and FFT audio visualizer. |
+| `src/core/speechEngine.js` | Cantonese dual-engine TTS router (MiniMax + Web Speech), continuous STT, MediaRecorder Gemini native audio controller, and single-stream FFT audio visualizer. |
+| `src/core/multimodalAudio.js` | Phase 3 Item 1 pure core: voice input mode normalization & capability gating (`resolveEffectiveVoiceInputMode`), MIME negotiation & allow-list validation, 8KB-chunk base64 encoder, bounded `sanitizeVocalFeedback()`, and escaped vocal feedback card renderer. |
 | `src/core/audioSynth.js` | Web Audio API sound synthesizer and confetti triggers. |
 | `src/core/a11y.js` | M10/D24 accessibility runtime: `prefersReducedMotion()`, `initA11yRuntime()` (delegated `[data-activate]` + `MutationObserver` silencing decorative FA icons), `bindRovingNavigation()`, `updateZoneAccessibleName()`, `enhanceModalDialog()`. |
 | `src/core/riskProtocol.js` | M11/D25 HK clinical risk-disclosure detection (`detectRiskInText`), case risk profile normalization (`getCaseRiskProfile`), `HK_CRISIS_CONTACTS`, and in-room escalation panel HTML (`renderRiskEscalationPanelHTML`). |
@@ -60,10 +61,9 @@ graph TD
 
 ## 3. Data Flow & Conversational Pipeline
 
-1. **Voice Input (STT)**:
-   - Counselor taps microphone or holds `Space`.
-   - `webkitSpeechRecognition` starts with `continuous: true` and `interimResults: true` using acoustic models (`yue-Hant-HK` / `zh-Hant-HK`).
-   - Transcripts stream into the input buffer; silence buffers prevent premature cancellation.
+1. **Voice Input (Web Speech STT or Gemini Native Multimodal Audio)**:
+   - Counselors switch between **Web Speech STT** (`webkitSpeechRecognition`, `yue-Hant-HK` / `zh-Hant-HK`) and **Gemini Native Audio** (`MediaRecorder` up to 60s / 10MB).
+   - In **Gemini Native Audio** mode (requires API key & `MediaRecorder`), audio stays strictly in memory for the turn (never persisted to IndexedDB/`localStorage`), is sent once via `generateClientReplyFromAudio()` as `inlineData` over `x-goog-api-key`, and returns a 4-in-1 structured JSON payload (`transcript`, `vocalFeedback` for tone/pace/empathy warmth/observation, `reply`, `coachHint`, and `icfClues`). Only transcript text, duration metadata, and sanitized `vocalFeedback` are retained in `session.history`.
 2. **AI Inference & Structured Gateway** (conforms to [ADR-0002](adr/0002-unified-structured-gemini-schema.md) since Milestone 5):
    - The user message, active case context, and conversational history are submitted to `generateClientReply()` in `geminiService.js`.
    - **One** round-trip carries a dual-persona `systemInstruction` — Role A is the Cantonese client producing `reply`, Role B is the clinical supervisor producing `coachHint` — plus `responseMimeType: "application/json"` and a lean `responseSchema` with `required: ["reply","coachHint"]` and `propertyOrdering: ["reply","coachHint"]`, so the model writes the client reply first and then analyses it within the same pass. The same ordering requirement is also stated in prose inside the instruction, so behaviour does not depend on `propertyOrdering` alone.

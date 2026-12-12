@@ -196,4 +196,168 @@ test.describe("RehabCounselor AI E2E Verification", () => {
 
     await context.setOffline(false);
   });
+
+  test("7. Phase 3 Gemini Native Audio: Settings selector contrast, offline gate, mocked MediaRecorder multimodal turn & Analytics audit", async ({ page, context }) => {
+    // Part A: Settings selector dark/light readability & offline gate honesty
+    await page.goto("/");
+    await page.locator('.nav-item[data-target="settings"]').click();
+    const voiceModeSelect = page.locator("#set-voice-input-mode");
+    await expect(voiceModeSelect).toHaveValue("web-speech");
+
+    await page.locator("#theme-toggle-btn").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(voiceModeSelect).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(voiceModeSelect).not.toHaveCSS("color", "rgb(255, 255, 255)");
+
+    // Enter arena without API key and verify clicking Gemini Native Audio button does not fake/switch
+    await page.locator('.nav-item[data-target="arena"]').click();
+    await page.locator("#dossier-cards-grid .dossier-card .start-roleplay-trigger").first().click();
+    await page.locator("#rp-voice-mode-gemini").click();
+    await expect(page.locator("#rp-voice-status-text")).toContainText("金鑰");
+    await expect(page.locator("#rp-voice-mode-webspeech")).toHaveAttribute("aria-pressed", "true");
+
+    // Part B: Fresh page with mocked MediaRecorder, getUserMedia & Gemini inlineData route
+    const audioPage = await context.newPage();
+    const pageErrors = [];
+    audioPage.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await audioPage.addInitScript(() => {
+      localStorage.setItem("rehab_gemini_api_key", "AIzaFakeMultimodalTestKey");
+      if (!navigator.mediaDevices) navigator.mediaDevices = {};
+      navigator.mediaDevices.getUserMedia = async () => ({
+        getTracks: () => [{ stop() {} }]
+      });
+
+      class MockMediaRecorder {
+        constructor(stream, opts = {}) {
+          this.stream = stream;
+          this.mimeType = opts.mimeType || "audio/webm";
+          this.state = "inactive";
+          this.ondataavailable = null;
+          this.onstop = null;
+          this.onerror = null;
+        }
+        static isTypeSupported(mime) {
+          return mime === "audio/webm;codecs=opus" || mime === "audio/webm";
+        }
+        start() {
+          this.state = "recording";
+        }
+        stop() {
+          this.state = "inactive";
+          const bytes = new Uint8Array(512);
+          bytes[0] = 0x1a;
+          bytes[1] = 0x45;
+          const chunk = new Blob([bytes], { type: this.mimeType });
+          if (typeof this.ondataavailable === "function") {
+            this.ondataavailable({ data: chunk });
+          }
+          setTimeout(() => {
+            if (typeof this.onstop === "function") this.onstop();
+          }, 20);
+        }
+      }
+      window.MediaRecorder = MockMediaRecorder;
+    });
+
+    let sawInlineAudio = false;
+    await audioPage.route("https://generativelanguage.googleapis.com/**", async (route) => {
+      const reqBody = route.request().postDataJSON();
+      const lastParts = reqBody?.contents?.[reqBody.contents.length - 1]?.parts || [];
+      const inlinePart = lastParts.find((p) => p.inlineData);
+
+      if (inlinePart) {
+        sawInlineAudio = inlinePart.inlineData.mimeType === "audio/webm" && inlinePart.inlineData.data.length > 0;
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        transcript: "阿強，我聽到你好擔心腰傷之後家庭嘅開支。",
+                        vocalFeedback: {
+                          tone: "溫和關懷",
+                          pace: "節奏穩定，留白自然",
+                          empathyWarmth: "高度接納",
+                          observation: "開首放慢語速並停頓半秒，有助案主感到被理解。"
+                        },
+                        reply: "係啊…屋企仲有兩老要睇住，我真係好驚搵唔到工。",
+                        coachHint: "同理反映準確，語氣溫暖穩重。建議下一步深入探索佢最想維持嘅家庭角色。",
+                        icfClues: [{ domain: "environmental_factors", text: "需照顧家中兩位長者並承擔經濟壓力" }]
+                      })
+                    }
+                  ]
+                }
+              }
+            ]
+          })
+        });
+        return;
+      }
+
+      // Report generation turn
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      scores: { empathy: 88, changeTalk: 80, actFlexibility: 82, icfAccuracy: 78, actionPlanning: 76 },
+                      summary: "廣東話口語自然流暢，語氣溫和且有效反映案主家庭顧慮。"
+                    })
+                  }
+                ]
+              }
+            }
+          ]
+        })
+      });
+    });
+
+    await audioPage.goto("/");
+    await audioPage.locator('.nav-item[data-target="arena"]').click();
+    await audioPage.locator("#dossier-cards-grid .dossier-card .start-roleplay-trigger").first().click();
+
+    await audioPage.locator("#rp-voice-mode-gemini").click();
+    await expect(audioPage.locator("#rp-voice-mode-gemini")).toHaveAttribute("aria-pressed", "true");
+
+    // Start recording, wait >= 450ms for minimum duration guard, then stop & submit
+    await audioPage.locator("#rp-voice-mic-btn").click();
+    await expect(audioPage.locator("#rp-voice-timer")).toBeVisible();
+    await expect(audioPage.locator("#rp-voice-cancel-btn")).toBeVisible();
+    await audioPage.waitForTimeout(480);
+    await audioPage.locator("#rp-voice-mic-btn").click();
+
+    await expect(audioPage.locator("#rp-chat-history .bubble-user")).toContainText("阿強，我聽到你好擔心腰傷之後家庭嘅開支。", { timeout: 6000 });
+    await expect(audioPage.locator("#rp-chat-history .bubble-user .bubble-audio-tag")).toBeVisible();
+    await expect(audioPage.locator("#rp-vocal-feedback-section")).toBeVisible();
+    await expect(audioPage.locator("#rp-vocal-feedback-body")).toContainText("溫和關懷");
+    await expect(audioPage.locator("#rp-vocal-feedback-body")).toContainText("開首放慢語速");
+    await expect(audioPage.locator("#rp-chat-history .bubble-ai").nth(1)).toContainText("兩老要睇住");
+    expect(sawInlineAudio).toBe(true);
+
+    // End session and verify vocalFeedback + audio tag persist in Analytics detail modal
+    audioPage.once("dialog", async (dialog) => {
+      await dialog.accept();
+    });
+    await audioPage.locator("#rp-end-session-btn").click();
+    await expect(audioPage.locator("#rp-report-export-html-btn")).toBeVisible({ timeout: 6000 });
+
+    await audioPage.locator('.nav-item[data-target="analytics"]').click();
+    await audioPage.locator(".history-card").first().click();
+    await audioPage.locator("#tab-popup-transcript").click();
+    await expect(audioPage.locator("#popup-content-transcript .bubble-audio-tag")).toBeVisible();
+    await expect(audioPage.locator("#popup-content-transcript")).toContainText("AI 聲學語氣評核");
+    await expect(audioPage.locator("#popup-content-transcript")).toContainText("溫和關懷");
+    expect(pageErrors).toEqual([]);
+    await audioPage.close();
+  });
 });

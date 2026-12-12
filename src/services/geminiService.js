@@ -1,6 +1,7 @@
 // RehabCounselor AI - Gemini API Client-Side Service (REST Direct Integration)
 import { sanitizeAvatar, sanitizeReport } from "../utils/sanitize.js";
 import { sanitizeIcfClues, extractOfflineIcfClues } from "../core/icfClues.js";
+import { normalizeAudioMimeType, sanitizeVocalFeedback, MAX_AUDIO_BYTES } from "../core/multimodalAudio.js";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -33,6 +34,7 @@ export function normalizeGeminiModel(modelId) {
 }
 
 const FETCH_TIMEOUT_MS = 30000;
+const AUDIO_FETCH_TIMEOUT_MS = 45000;
 const MAX_HISTORY_MESSAGES = 40;
 
 
@@ -113,7 +115,7 @@ function dailyCapError(cap) {
 /**
  * 核心方法：發送請求至 Gemini API REST 端點
  */
-async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history = [], responseJson = false, responseSchema = null, externalSignal = null) {
+async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history = [], responseJson = false, responseSchema = null, externalSignal = null, extraUserParts = []) {
   // Usage Guardrail：先檢查再遞增，最後才發請求。
   // 離線示範模式根本不會走到這裡（呼叫端在無金鑰時另有分支），因此不受影響。
   const cap = getDailyCap();
@@ -125,6 +127,8 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
   // 避免 API Key 暴露於 URL Query String、代理伺服器日誌或瀏覽器網路紀錄。
   const resolvedModel = normalizeGeminiModel(model);
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(resolvedModel)}:generateContent`;
+  const hasExtraParts = Array.isArray(extraUserParts) && extraUserParts.length > 0;
+  const activeTimeoutMs = hasExtraParts ? AUDIO_FETCH_TIMEOUT_MS : FETCH_TIMEOUT_MS;
   
   // 建立對話格式（限制最近 MAX_HISTORY_MESSAGES 則以防超長面談爆 Token）
   const contents = [];
@@ -142,10 +146,10 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
     });
   }
   
-  // 加入當前 Prompt
+  // 加入當前 Prompt（若為多模態音訊回合，一併附上 inlineData part）
   contents.push({
     role: "user",
-    parts: [{ text: prompt }]
+    parts: [{ text: prompt }, ...(hasExtraParts ? extraUserParts : [])]
   });
 
   const requestBody = {
@@ -171,7 +175,7 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
     const timeoutId = setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, FETCH_TIMEOUT_MS);
+    }, activeTimeoutMs);
 
     const onExternalAbort = () => controller.abort();
     if (externalSignal) {
@@ -231,13 +235,13 @@ async function callGeminiAPI(apiKey, model, systemInstruction, prompt, history =
 
       if (timedOut) {
         if (retries > 0) {
-          console.warn(`[Gemini API] 請求逾時 (${FETCH_TIMEOUT_MS}ms)，剩餘重試次數: ${retries}...`);
+          console.warn(`[Gemini API] 請求逾時 (${activeTimeoutMs}ms)，剩餘重試次數: ${retries}...`);
           await new Promise(resolve => setTimeout(resolve, delay));
           retries--;
           delay *= 2;
           continue;
         }
-        const timeoutErr = new Error(`Gemini API 連線逾時（超過 ${FETCH_TIMEOUT_MS / 1000} 秒未回應），請檢查網絡後重試。`);
+        const timeoutErr = new Error(`Gemini API 連線逾時（超過 ${activeTimeoutMs / 1000} 秒未回應），請檢查網絡後重試。`);
         timeoutErr.code = "REQUEST_TIMEOUT";
         throw timeoutErr;
       }
@@ -337,76 +341,47 @@ export function getScriptedFlow(caseDetails) {
   return Array.isArray(flow) ? flow : [];
 }
 
-/**
- * 1. AI 案主角色扮演對話生成
- */
-export async function generateClientReply(apiKey, model, caseDetails, history, userMessage, signal = null) {
-  if (!apiKey) {
-    // 離線示範模式：只播放個案自帶的預設劇本，播完即誠實告知。
-    // PRD v3「No Fabricated Clinical Content」不容許在劇本之外憑空生成假對白，
-    // 因此此處絕不提供通用兜底回應（M6 前的舊行為）。
-    const script = getScriptedFlow(caseDetails);
-    const step = Array.isArray(history) ? history.filter(h => h && h.role === "user").length : 0;
-
-    if (script.length === 0) {
-      const err = new Error(`此個案沒有預設示範劇本，需要 Gemini API 金鑰才能對話。請於「系統設定」輸入金鑰後再試。`);
-      err.code = "OFFLINE_NO_SCRIPT";
-      throw err;
-    }
-    if (!script[step]) {
-      const err = new Error(`示範劇本已播放完畢（共 ${script.length} 回合）。繼續對話需要 Gemini API 金鑰，請於「系統設定」輸入後再試。`);
-      err.code = "OFFLINE_SCRIPT_EXHAUSTED";
-      throw err;
-    }
-
-    // 保留原有的思考停頓感，讓示範節奏貼近真實對話
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    return {
-      reply: script[step].ai_reply,
-      coachHint: script[step].coach_hint,
-      scripted: true,
-      icfClues: extractOfflineIcfClues(caseDetails, script[step].ai_reply, step + 1)
-    };
-  }
-
-  // 單次往返雙角色 schema（ADR-0002 / PRD v3 AI Gateway）。
-  // propertyOrdering 令模型先生成 reply、再據以生成 coachHint，保留督導須分析案主回應的邏輯依賴；
-  // 同一順序要求另以文字寫入 systemInstruction，不單靠此欄位。
-  const responseSchema = {
+const ICF_CLUES_SCHEMA = {
+  type: "ARRAY",
+  items: {
     type: "OBJECT",
     properties: {
-      reply: { type: "STRING" },
-      coachHint: { type: "STRING" },
-      icfClues: {
-        type: "ARRAY",
-        items: {
-          type: "OBJECT",
-          properties: {
-            domain: {
-              type: "STRING",
-              enum: [
-                "health_condition",
-                "body_functions",
-                "activities",
-                "participation",
-                "environmental_factors",
-                "personal_factors"
-              ]
-            },
-            text: { type: "STRING" }
-          },
-          required: ["domain", "text"]
-        }
-      }
+      domain: {
+        type: "STRING",
+        enum: [
+          "health_condition",
+          "body_functions",
+          "activities",
+          "participation",
+          "environmental_factors",
+          "personal_factors"
+        ]
+      },
+      text: { type: "STRING" }
     },
-    required: ["reply", "coachHint"],
-    propertyOrdering: ["reply", "coachHint", "icfClues"]
-  };
+    required: ["domain", "text"]
+  }
+};
 
-  const systemInstruction = `
-你要在同一次回應中扮演兩個彼此獨立的角色，並輸出一個 JSON 物件。
-必須先完成角色 A 的對白，再根據該對白進行角色 B 的分析。
+function buildDualRoleSystemInstruction(caseDetails, { withAudio = false } = {}) {
+  const audioSection = withAudio ? `
+════════════════════════════════════════
+【前置步驟：原音轉錄與聲學評估】→ 輸出至 "transcript" 與 "vocalFeedback"
+════════════════════════════════════════
+你將直接聽取輔導員（User）說話的原始廣東話錄音。必須完成：
+1. 【"transcript"】：以地道繁體中文（香港廣東話口語用詞，例如「唔係」、「係咪」、「咁」、「佢」、「搵工」）精準逐字轉錄輔導員在錄音中說出的所有話語；若錄音完全靜音、雜訊過大或完全聽不到語音，請在 "transcript" 明確寫「（錄音未能清晰辨識語音）」。
+2. 【"vocalFeedback"】：直接根據你聽到的真實聲音表現（語調起伏、語速快慢、留白停頓、急促／催促感、溫和接納程度與同理溫度）填寫四個欄位：
+   - "tone": 簡短標籤（15字內，例如「溫和肯定」、「略顯急促」、「平穩冷靜」、「具同理溫度」）。
+   - "pace": 簡短標籤（15字內，例如「節奏適中，有留白」、「語速偏快，少停頓」、「偏慢猶豫」）。
+   - "empathyWarmth": 簡短標籤（15字內，例如「柔和接納」、「中立客觀」、「略帶命令／說教感」）。
+   - "observation": 60–140字繁體中文具體聲學與臨床觀察（說明聲線如何配合或削弱 MI／ACT 介入效果；若聲音聽不清楚請如實說明）。
+3. 之後的「角色 A 案主」必須同時對輔導員的語言內容**及**語氣聲線作出反應（例如溫和留白較易帶來安全感；語氣急促或帶壓迫感會增加防衛或退縮）。
+4. 「角色 B 臨床督導」於 "coachHint" 亦須綜合技巧內容與語氣聲學表現給出下一步建議。
+` : "";
 
+  return `
+你在同一次回應中同時完成結構化 JSON 輸出：${withAudio ? '必須先完成 "transcript" 與 "vocalFeedback"，再完成角色 A 的 "reply"，最後根據該對白與語音表現完成角色 B 的 "coachHint" 與 "icfClues"。' : '必須先完成角色 A 的對白，再根據該對白進行角色 B 的分析。'}
+${audioSection}
 ════════════════════════════════════════
 【角色 A：案主】→ 輸出至 JSON 欄位 "reply"
 ════════════════════════════════════════
@@ -450,6 +425,55 @@ export async function generateClientReply(apiKey, model, caseDetails, history, u
 6. 【"coachHint" 欄位的嚴格限制】：此欄位是寫給輔導員看的督導分析，絕對不可使用案主的口吻或人稱，也不可重複案主的對白。
 7. 【即時 ICF 線索抽取】→ 輸出至 JSON 陣列欄位 "icfClues"：從案主剛才於 "reply" 明確透露的陳述中，抽取 1–3 項可紀錄的 ICF 評估線索（每項包含 domain：health_condition / body_functions / activities / participation / environmental_factors / personal_factors 及精簡繁中摘要 text；若本輪無新增明確線索可回傳 []）。
 `;
+}
+
+/**
+ * 1. AI 案主角色扮演對話生成（純文字／Web Speech STT 回合）
+ */
+export async function generateClientReply(apiKey, model, caseDetails, history, userMessage, signal = null) {
+  if (!apiKey) {
+    // 離線示範模式：只播放個案自帶的預設劇本，播完即誠實告知。
+    // PRD v3「No Fabricated Clinical Content」不容許在劇本之外憑空生成假對白，
+    // 因此此處絕不提供通用兜底回應（M6 前的舊行為）。
+    const script = getScriptedFlow(caseDetails);
+    const step = Array.isArray(history) ? history.filter(h => h && h.role === "user").length : 0;
+
+    if (script.length === 0) {
+      const err = new Error(`此個案沒有預設示範劇本，需要 Gemini API 金鑰才能對話。請於「系統設定」輸入金鑰後再試。`);
+      err.code = "OFFLINE_NO_SCRIPT";
+      throw err;
+    }
+    if (!script[step]) {
+      const err = new Error(`示範劇本已播放完畢（共 ${script.length} 回合）。繼續對話需要 Gemini API 金鑰，請於「系統設定」輸入後再試。`);
+      err.code = "OFFLINE_SCRIPT_EXHAUSTED";
+      throw err;
+    }
+
+    // 保留原有的思考停頓感，讓示範節奏貼近真實對話
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return {
+      reply: script[step].ai_reply,
+      coachHint: script[step].coach_hint,
+      scripted: true,
+      icfClues: extractOfflineIcfClues(caseDetails, script[step].ai_reply, step + 1)
+    };
+  }
+
+  // 單次往返雙角色 schema（ADR-0002 / PRD v3 AI Gateway）。
+  // propertyOrdering 令模型先生成 reply、再據以生成 coachHint，保留督導須分析案主回應的邏輯依賴；
+  // 同一順序要求另以文字寫入 systemInstruction，不單靠此欄位。
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      reply: { type: "STRING" },
+      coachHint: { type: "STRING" },
+      icfClues: ICF_CLUES_SCHEMA
+    },
+    required: ["reply", "coachHint"],
+    propertyOrdering: ["reply", "coachHint", "icfClues"]
+  };
+
+  const systemInstruction = buildDualRoleSystemInstruction(caseDetails, { withAudio: false });
 
   const prompt = `輔導員剛才對你說了這句話：
 「${userMessage}」
@@ -472,6 +496,99 @@ export async function generateClientReply(apiKey, model, caseDetails, history, u
     return { reply, coachHint, icfClues: sanitizeIcfClues(parsed.icfClues) };
   } catch (error) {
     console.error("Gemini API Error:", error);
+    throw error;
+  }
+}
+
+/**
+ * 1b. Phase 3 原生多模態語音回合：單次往返直接送出廣東話原音 inlineData，
+ * 同時取得逐字稿 (transcript)、聲學語氣評核 (vocalFeedback)、案主回應 (reply)、
+ * 臨床督導建議 (coachHint) 與即時 ICF 線索 (icfClues)。
+ */
+export async function generateClientReplyFromAudio(apiKey, model, caseDetails, history, audioInput, signal = null) {
+  if (!apiKey) {
+    const err = new Error("Gemini 原生音訊模式需要設定 Google Gemini API 金鑰（不計入離線示範劇本）。請於「系統設定」配置金鑰後再試。");
+    err.code = "OFFLINE_AUDIO_REQUIRES_KEY";
+    throw err;
+  }
+
+  const base64 = typeof audioInput?.base64 === "string" ? audioInput.base64.trim() : "";
+  const cleanMime = normalizeAudioMimeType(audioInput?.mimeType);
+  if (!base64 || !cleanMime) {
+    const err = new Error("音訊資料無效或格式不受 Gemini 原生音訊支援。");
+    err.code = "INVALID_AUDIO_INPUT";
+    throw err;
+  }
+
+  const estimatedBytes = Math.floor((base64.length * 3) / 4);
+  if (estimatedBytes > MAX_AUDIO_BYTES) {
+    const err = new Error("音訊檔案超過 10 MB 上限，請縮短發言長度後重試。");
+    err.code = "AUDIO_TOO_LARGE";
+    throw err;
+  }
+
+  const responseSchema = {
+    type: "OBJECT",
+    properties: {
+      transcript: { type: "STRING" },
+      vocalFeedback: {
+        type: "OBJECT",
+        properties: {
+          tone: { type: "STRING" },
+          pace: { type: "STRING" },
+          empathyWarmth: { type: "STRING" },
+          observation: { type: "STRING" }
+        },
+        required: ["tone", "pace", "empathyWarmth", "observation"]
+      },
+      reply: { type: "STRING" },
+      coachHint: { type: "STRING" },
+      icfClues: ICF_CLUES_SCHEMA
+    },
+    required: ["transcript", "vocalFeedback", "reply", "coachHint"],
+    propertyOrdering: ["transcript", "vocalFeedback", "reply", "coachHint", "icfClues"]
+  };
+
+  const systemInstruction = buildDualRoleSystemInstruction(caseDetails, { withAudio: true });
+  const modifiersBlock = (typeof audioInput?.modifiersText === "string" && audioInput.modifiersText.trim())
+    ? `\n\n${audioInput.modifiersText.trim()}`
+    : "";
+
+  const prompt = `輔導員剛才透過「原生廣東話錄音」向案主說話（見隨附音訊）。請先於 "transcript" 精準轉錄香港廣東話逐字內容、於 "vocalFeedback" 評估語氣、語速停頓與同理溫度，再依內容與語氣生成案主回應 "reply"、督導提示 "coachHint" 與 "icfClues"。${modifiersBlock}`;
+
+  try {
+    const rawText = await callGeminiAPI(
+      apiKey,
+      model,
+      systemInstruction,
+      prompt,
+      history,
+      false,
+      responseSchema,
+      signal,
+      [{ inlineData: { mimeType: cleanMime, data: base64 } }]
+    );
+    const parsed = parseFlexibleJson(rawText);
+
+    const transcript = typeof parsed?.transcript === "string" ? parsed.transcript.trim() : "";
+    const reply = typeof parsed?.reply === "string" ? parsed.reply.trim() : "";
+    const coachHint = typeof parsed?.coachHint === "string" ? parsed.coachHint.trim() : "";
+    const vocalFeedback = sanitizeVocalFeedback(parsed?.vocalFeedback);
+
+    if (!transcript || !reply || !coachHint) {
+      const missing = [!transcript && "transcript", !reply && "reply", !coachHint && "coachHint"].filter(Boolean).join("、");
+      throw new Error(`AI 原生音訊回應結構不完整，缺少或空白欄位：${missing}。原始回應內容：\n${rawText}`);
+    }
+
+    return {
+      transcript,
+      vocalFeedback,
+      reply,
+      coachHint,
+      icfClues: sanitizeIcfClues(parsed.icfClues)
+    };
+  } catch (error) {
+    console.error("Gemini Multimodal Audio API Error:", error);
     throw error;
   }
 }
@@ -611,8 +728,13 @@ export async function generateSessionReport(apiKey, model, caseDetails, history)
 - "summary" 的內容必須是純文字字串，完全符合繁體中文（香港習慣）的口吻，不要包含 markdown 格式或任何斷行符號以外的特殊符號。
 `;
 
-  // 格式化歷史
-  const historyText = history.map(h => `${h.role === "user" ? "輔導員" : "案主"}: ${h.text}`).join("\n");
+  // 格式化歷史（若有原生音訊聲學觀察一併納入終結督導評核）
+  const historyText = history.map(h => {
+    const base = `${h.role === "user" ? "輔導員" : "案主"}: ${h.text}`;
+    const v = h.role !== "user" ? sanitizeVocalFeedback(h.vocalFeedback) : null;
+    if (!v) return base;
+    return `${base}\n  [AI 聲學語氣觀察：語氣=${v.tone}；語速=${v.pace}；同理溫度=${v.empathyWarmth}；${v.observation}]`;
+  }).join("\n");
 
   const prompt = `
 個案背景：${caseDetails.name}，${caseDetails.health_condition}。
