@@ -434,6 +434,10 @@ export function switchView(viewName, opts = {}) {
     clearInterval(state.generatorIntervalId);
     state.generatorIntervalId = null;
   }
+  if (state.coTimerIntervalId) {
+    clearInterval(state.coTimerIntervalId);
+    state.coTimerIntervalId = null;
+  }
 
   // Play audio synth click
   AudioSynth.playClick();

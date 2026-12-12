@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-12 HKT (UTC+8) — Phase 3 項目 4「面談關鍵點分支重試（Branch & Retry）」完成：新增 `src/core/branchRetry.js`，支援從結束報告與 Analytics 歷程任一回合開啟保留前段脈絡的獨立練習分支，不覆寫原場次紀錄，即時渲染「原版介入 vs 分支重試」雙欄對比卡並寫入保險箱、備份與 Markdown／A4 HTML/PDF 督導報告；全站共 25 支無循環 live JS 模組與 61 項自動化單元測試。
+> **Last Reconciled**: 2026-12-12 HKT (UTC+8) — Phase 3 項目 5「機構級本機加密備份（Web Crypto API）」與項目 6「平板橫向分割畫面、手機直向堆疊與小組投影研討工具」完成：新增 `src/utils/vaultCrypto.js`（原生 `AES-256-GCM + PBKDF2-HMAC-SHA256` 250k 次疊代金鑰派生與加密信封 `.enc.json`）與 `src/core/classroomTools.js`（先隱藏參考答案與一鍵揭曉、1/3/5 分鐘討論計時、投影全螢幕專注模式），串接無 `window.prompt()` 的無障礙密碼彈窗、平板（`769px–1180px`）分割佈局與手機（`<=768px`）單欄面談室；全站共 27 支無循環 live JS 模組、65 項自動化單元測試與 10 項真實 Chromium Playwright E2E 測試。
 
 ---
 
@@ -34,7 +34,7 @@ graph TD
 | `index.css` | Locally imports `@fortawesome/fontawesome-free/css/all.min.css` (woff2 webfonts bundled offline by Vite), Glassmorphism design system, dark/light semantic tokens, accessibility & reduced-motion styles. |
 | `public/manifest.json` / `public/sw.js` / `public/icon.svg` | Offline-First PWA Web App Manifest, Service Worker (Network-First navigations + Cache-First same-origin static assets; never caches POST or cross-origin AI requests), and vector app emblem. |
 | `LICENSE` | MIT License at repository root. |
-| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (8 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + coachHint + Part B ICF capture, DB v2 cross-reload persistence, true `setOffline(true)` PWA reload, Gemini native multimodal audio turn, and Phase 3 Item 4 Branch & Retry deliberate practice). |
+| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (10 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + coachHint + Part B ICF capture, DB v2 cross-reload persistence, true `setOffline(true)` PWA reload, Gemini native multimodal audio turn, Phase 3 Item 4 Branch & Retry, Item 5 Web Crypto `.enc.json` export/restore, and Item 6 workshop tools + tablet/mobile layouts). |
 | `vite.config.js` / `package.json` | Lightweight Vite static bundler (`dist/` output, content-hashed assets, zero runtime framework dependencies). |
 | `src/main.js` | Thin entrypoint registering all 6 view renderers into `router.js` and booting `initApp()`. |
 | `src/core/state.js` | Central reactive `state` store, `BUILTIN_CASE_IDS`, `normalizeTheoryProgress()`, `t()`, and static chrome helpers. |
@@ -44,6 +44,7 @@ graph TD
 | `src/core/speechEngine.js` | Cantonese dual-engine TTS router (MiniMax + Web Speech), continuous STT, MediaRecorder Gemini native audio controller, and single-stream FFT audio visualizer. |
 | `src/core/multimodalAudio.js` | Phase 3 Item 1 pure core: voice input mode normalization & capability gating (`resolveEffectiveVoiceInputMode`), MIME negotiation & allow-list validation, 8KB-chunk base64 encoder, bounded `sanitizeVocalFeedback()`, and escaped vocal feedback card renderer. |
 | `src/core/branchRetry.js` | Phase 3 Item 4 pure core: deliberate-practice turn pairing (`extractRetryableTurns`), immutable branch seeding (`createBranchSeed`), original-vs-retried side-by-side comparison (`buildBranchComparison`), missing-case fallback resolution (`resolveCaseForBranch`), bounded `sanitizeBranchMeta()`, and shared escaped timeline/comparison HTML renderers. |
+| `src/core/classroomTools.js` | Phase 3 Item 6 pure core: Co-Learning workshop discussion countdown state machine (`createDiscussionTimerState`, `tickDiscussionTimer`, `formatCountdown`), preset durations (`DEFAULT_DISCUSSION_PRESETS`), and facilitator answer hide/reveal visibility resolver (`resolveFacilitatorAnswerState`). |
 | `src/core/audioSynth.js` | Web Audio API sound synthesizer and confetti triggers. |
 | `src/core/a11y.js` | M10/D24 accessibility runtime: `prefersReducedMotion()`, `initA11yRuntime()` (delegated `[data-activate]` + `MutationObserver` silencing decorative FA icons), `bindRovingNavigation()`, `updateZoneAccessibleName()`, `enhanceModalDialog()`. |
 | `src/core/riskProtocol.js` | M11/D25 HK clinical risk-disclosure detection (`detectRiskInText`), case risk profile normalization (`getCaseRiskProfile`), `HK_CRISIS_CONTACTS`, and in-room escalation panel HTML (`renderRiskEscalationPanelHTML`). |
@@ -53,6 +54,7 @@ graph TD
 | `src/data/mockData.js` | Thin ESM JSON loader re-exporting teaching content from `src/content/{cases,theory,coLearning,meta}.json` (M12/D29). |
 | `src/content/*.json` | Editable teaching data files (`cases.json` incl. 2 HK risk-disclosure cases, `theory.json` with MI stage labels, `coLearning.json`, `meta.json`) maintainable by Training Leads without modifying code. |
 | `src/utils/db.js` | `RehabCounselorDB` (`DB_VERSION = 2`, `BACKUP_VERSION = "2.2.0"`) — IndexedDB local vault (`sessions`, `custom_cases`, `practice_attempts`, `app_meta`), bounded waits, boot migration, and atomic JSON backup/restore (backward-compatible with v2.0/v2.1). |
+| `src/utils/vaultCrypto.js` | Phase 3 Item 5 pure crypto core: Web Crypto API `AES-256-GCM + PBKDF2-HMAC-SHA256` (250k iterations, random 16B salt + 12B IV) backup encryption/decryption (`encryptBackupJSON`, `decryptBackupJSON`), envelope inspection (`isEncryptedVaultEnvelope`), passphrase validation, and wrong-passphrase error classification (`WRONG_PASSPHRASE`). |
 | `src/utils/sanitize.js` | Shared HTML escaping (`escHtml`), allow-list sanitizers (`sanitizeImportedCase` incl. `risk_profile`, `sanitizeSessionRecord`, `sanitizeReport`, `sanitizePracticeAttempt`, `sanitizeAvatar`), dual-note display formatter, and fault-tolerant `localStorage` helpers. |
 | `src/utils/exportReport.js` | Pure Markdown (`buildSessionReportMarkdown`) & standalone print-ready A4 HTML/PDF (`buildSessionReportHTML`, embedded SVG radar, zero `<script>`, `@media print`) clinical supervision report builders & downloaders embedding turn-by-turn `coachHint`. |
 | `src/views/*.js` | 8 dedicated view modules (`dashboardView`, `theoryView`, `arenaView`, `roleplayView`, `icfAssessmentView`, `coLearningView`, `analyticsView`, `settingsView`) forming a strict acyclic DAG. |

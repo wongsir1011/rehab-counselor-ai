@@ -249,3 +249,11 @@ PRD v4（2026-08-29 批准）新增之全部能力均已於 Milestones 7–12 �
 ### Phase 3 項目 4：面談關鍵點分支重試（Branch & Retry Deliberate Practice） [Completed ✅]
 - **雙入口建立分支與無損脈絡**：新增 `src/core/branchRetry.js` 並串接 `roleplayView.js`、`analyticsView.js` 與 `router.js`，同工可於結束報告頁（含線上評估報告與離線完成頁）或學習歷程詳情彈窗點選任一輔導員回合建立獨立練習分支，保留分支點前的完整對話脈絡與最後督導提示而不自動重播 TTS，亦不會於尚未送出新回合前誤觸未儲存離開警告，原場次紀錄完整保存不覆寫。
 - **刻意練習前後雙欄對比與審計保存**：分支室提供原版介入回顧與「填回原話以便微調」；送出新回應（支援純文字與原生音訊）後即時顯示「原版介入 vs 分支重試」雙欄對比卡，並經 `sanitize.js` 白名單持久化至保險箱（不需升級 `DB_VERSION`）及納入 Analytics 詳情彈窗、Markdown 與 A4 HTML/PDF 臨床督導報告。
+
+### Phase 3 項目 5：機構級本機加密備份（Web Crypto API） [Completed ✅]
+- **原生 Web Crypto `.enc.json` 加密匯出與還原**：新增 `src/utils/vaultCrypto.js`（純瀏覽器原生 `AES-256-GCM + PBKDF2-HMAC-SHA256`，預設 250,000 次疊代、隨機 16B salt 與 12B IV），由 `vaultController.js` 統一匯出加密備份檔案（明確排除 API 金鑰，僅保護場次、自訂個案與刻意練習紀錄），匯入時自動識別明文 `.json` 與加密 `.enc.json` 信封，密碼錯誤回傳清晰 `WRONG_PASSPHRASE` 提示。
+- **無障礙密碼輸入彈窗（零 `window.prompt()`）**：於 `settingsView.js` 新增「匯出加密備份 (.enc.json)」與自動解密匯入流程，透過 `enhanceModalDialog()` 實作符合鍵盤與焦點管理規範的密碼對話框，支援匯出雙欄密碼確認與匯入解密驗證，不引入任何後端或外部加密套件。
+
+### Phase 3 項目 6：平板分割畫面與課室投影強化 [Completed ✅]
+- **小組個案研討帶隊導師工具**：新增 `src/core/classroomTools.js` 並升級 `coLearningView.js`，預設開啟「討論時先隱藏參考方向」模式（同工選項後僅標註「小組已選（待揭曉）」，由帶隊導師按「一鍵揭曉參考方向與解析」揭示）、1／3／5 分鐘課室討論倒數計時器（離頁經 `router.js` 自動清除 `coTimerIntervalId`）及投影全螢幕專注模式（隱藏右側出題面板並放大投影文字）。
+- **平板橫向分割與手機單欄響應式佈局**：優化 `index.css` 中平板橫向（`769px–1180px` 邊欄縮窄至 `210px`、`--sidebar-width` 同步更新、雙欄 `minmax(0, 1.35fr) minmax(270px, 0.95fr)` 配合 `100dvh` 與最小 38px 觸控高度）與手機直向（`<=768px` 單欄面談室垂直堆疊），同時將 `.soap-assistant-drawer` 改為 `position: fixed` 並全域套用 `overflow-x: clip` 徹底消除水平捲動溢出。

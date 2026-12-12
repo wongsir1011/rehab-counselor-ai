@@ -142,12 +142,16 @@
   padding: 0;
 }
 
+html {
+  overflow-x: clip;
+}
+
 body {
   font-family: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background: var(--bg-gradient);
   color: var(--text-main);
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background 0.5s ease;
   line-height: 1.6;
 }
@@ -2505,7 +2509,7 @@ body {
    Phase 6: Clinical SOAP Assistant Drawer & Dynamic Audio FFT Canvas
    ========================================================================== */
 .soap-assistant-drawer {
-  position: absolute;
+  position: fixed;
   top: 12px;
   right: 12px;
   bottom: 12px;
@@ -4942,6 +4946,159 @@ body {
   .branch-review-grid,
   .branch-compare-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Phase 3 Item 5: Accessible Passphrase Modal */
+.vault-pass-modal {
+  max-width: 480px;
+}
+.vault-pass-error {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: var(--accent-rose);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.vault-pass-error[hidden] {
+  display: none;
+}
+
+/* Phase 3 Item 6: Workshop Facilitator Toolbar & Projector Focus Mode */
+.co-facilitator-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-default);
+}
+.co-toolbar-group,
+.co-timer-widget {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.co-tool-btn,
+.co-timer-preset-btn,
+.co-timer-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-default);
+  background: var(--nested-bg-light);
+  color: var(--text-bright);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+.co-tool-btn.active,
+.co-timer-preset-btn.active {
+  background: rgba(6, 182, 212, 0.16);
+  border-color: var(--accent-cyan);
+  color: var(--accent-cyan);
+}
+.co-timer-presets {
+  display: inline-flex;
+  gap: 4px;
+}
+.co-timer-display {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--surface-code);
+  border: 1px solid var(--border-subtle);
+  color: var(--accent-cyan);
+}
+.co-timer-display.timer-finished {
+  color: var(--accent-rose);
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.12);
+}
+.co-timer-status {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  min-height: 1em;
+}
+.co-reveal-bar[hidden],
+.co-reveal-bar button[hidden] {
+  display: none;
+}
+.co-studio-grid.co-projector-fullscreen-mode {
+  grid-template-columns: 1fr;
+}
+.co-studio-grid.co-projector-fullscreen-mode #co-ai-builder-card {
+  display: none !important;
+}
+.co-studio-grid.co-projector-fullscreen-mode .co-projector-panel pre {
+  font-size: 1.2rem;
+}
+.co-studio-grid.co-projector-fullscreen-mode .projector-option {
+  font-size: 1.02rem !important;
+  padding: 16px 22px !important;
+}
+
+/* Phase 3 Item 6: Tablet Landscape Split-Pane Optimization (769px - 1180px) */
+@media (max-width: 1180px) and (min-width: 769px) {
+  :root {
+    --sidebar-width: 210px;
+  }
+  .sidebar {
+    width: 210px;
+    padding: 18px 12px;
+    flex-shrink: 0;
+  }
+  .main-wrapper {
+    min-width: 0;
+    padding: 16px;
+    gap: 14px;
+  }
+  #content-view-mount {
+    min-width: 0;
+  }
+  .roleplay-room {
+    grid-template-columns: minmax(0, 1.35fr) minmax(270px, 0.95fr);
+    gap: 14px;
+    height: calc(100vh - 148px);
+    height: calc(100dvh - 148px);
+  }
+  .dialogue-panel,
+  .coach-sidebar {
+    min-width: 0;
+  }
+  .coach-sidebar .glass-card > div:first-child {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .icf-clue-chip,
+  .btn-branch-retry,
+  .voice-mode-btn {
+    min-height: 38px;
+  }
+}
+
+@media (max-width: 768px) {
+  .roleplay-room {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    overflow: visible;
+  }
+  .dialogue-panel {
+    min-height: 62vh;
+    min-height: 62dvh;
+  }
+  .coach-sidebar {
+    min-width: 0;
   }
 }
 
