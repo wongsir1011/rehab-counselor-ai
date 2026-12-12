@@ -5,7 +5,9 @@ import { RehabCounselorDB } from "../utils/db.js";
 import { escHtml, sanitizeImportedCase, sanitizeUserName, safeWriteStorage, safeRemoveStorage } from "../utils/sanitize.js";
 import { state, updateStaticUIStrings, updateApiBadge } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
-import { getCustomCases, persistCustomCases, persistPracticeAttempt, vaultDegradedNotice, downloadVaultBackup, restoreVaultBackup } from "../core/vaultController.js";
+import { enhanceModalDialog } from "../core/a11y.js";
+import { validatePassphrase, isWebCryptoAvailable } from "../utils/vaultCrypto.js";
+import { getCustomCases, persistCustomCases, persistPracticeAttempt, vaultDegradedNotice, downloadVaultBackup, restoreVaultBackup, inspectBackupFileText } from "../core/vaultController.js";
 import { extractGroupIdFromJwt, fetchMiniMaxTTSAudio } from "../core/speechEngine.js";
 import { VOICE_INPUT_MODES, normalizeVoiceInputMode } from "../core/multimodalAudio.js";
 import { switchView } from "../core/router.js";
@@ -235,16 +237,20 @@ export function renderSettings(container) {
               <button id="rp-vault-export-btn" type="button" style="background:rgba(34,211,238,0.12); border:1px solid rgba(34,211,238,0.4); color:var(--accent-cyan); font-weight:700; padding:6px 14px; border-radius:8px; cursor:pointer; font-size:0.75rem; white-space:nowrap; transition:all 0.25s ease;">
                 <i class="fa-solid fa-download"></i> 匯出全量備份
               </button>
+              <button id="rp-vault-export-encrypted-btn" type="button" style="background:rgba(124,58,237,0.14); border:1px solid rgba(124,58,237,0.45); color:var(--accent-purple); font-weight:700; padding:6px 14px; border-radius:8px; cursor:pointer; font-size:0.75rem; white-space:nowrap; transition:all 0.25s ease;">
+                <i class="fa-solid fa-lock"></i> 密碼加密匯出
+              </button>
               <button id="rp-vault-import-btn" type="button" style="background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.4); color:var(--text-bright); font-weight:700; padding:6px 14px; border-radius:8px; cursor:pointer; font-size:0.75rem; white-space:nowrap; transition:all 0.25s ease;">
                 <i class="fa-solid fa-upload"></i> 匯入備份還原
               </button>
-              <input type="file" id="rp-vault-import-input" accept="application/json,.json" style="display:none;">
+              <input type="file" id="rp-vault-import-input" accept="application/json,.json,.enc.json" style="display:none;">
             </div>
           </div>
           <p style="font-size:0.7rem; color:var(--text-muted); line-height:1.5; margin-top:10px; padding-top:10px; border-top:1px dashed rgba(148,163,184,0.18);">
             <i class="fa-solid fa-lock" style="color:var(--accent-green);"></i>
             備份檔包含全部面談逐字紀錄、臨床評核報告、自定義個案、成就與理論進度，
             <b style="color:var(--text-bright);">但蓄意不含 Gemini / MiniMax API 金鑰</b>，可安全轉存或交予督導。
+            「密碼加密匯出」於本機以瀏覽器原生 <code>AES-256-GCM + PBKDF2</code> 加密（<code>.enc.json</code>），匯入時自動識別明文或加密檔。
             還原為覆蓋式操作，會先清空現有保險箱。
           </p>
         </div>
@@ -476,6 +482,26 @@ export function renderSettings(container) {
     });
   }
 
+  const vaultExportEncryptedBtn = document.getElementById("rp-vault-export-encrypted-btn");
+  if (vaultExportEncryptedBtn) {
+    vaultExportEncryptedBtn.addEventListener("click", () => {
+      AudioSynth.playClick();
+      if (!isWebCryptoAvailable()) {
+        alert("⚠️ 目前環境不支援 Web Crypto API（需使用 HTTPS 或現代瀏覽器），請改用一般明文匯出。");
+        return;
+      }
+      openVaultPassphraseModal({
+        mode: "encrypt",
+        triggerEl: vaultExportEncryptedBtn,
+        onSubmit: async (passphrase) => {
+          await downloadVaultBackup({ encrypted: true, passphrase });
+          AudioSynth.playSuccess();
+          return { ok: true };
+        }
+      });
+    });
+  }
+
   const vaultImportBtn = document.getElementById("rp-vault-import-btn");
   const vaultImportInput = document.getElementById("rp-vault-import-input");
   if (vaultImportBtn && vaultImportInput) {
@@ -486,10 +512,41 @@ export function renderSettings(container) {
     vaultImportInput.addEventListener("change", async () => {
       const file = vaultImportInput.files && vaultImportInput.files[0];
       // 無論成敗都要清空 input.value，否則同工再選同一個檔案不會觸發 change。
-      if (!file) { vaultImportInput.value = ""; return; }
-      const ok = await restoreVaultBackup(file);
       vaultImportInput.value = "";
-      if (ok) switchView("settings"); // 重新渲染設定頁以更新保險箱用量顯示
+      if (!file) return;
+
+      let fileText = "";
+      try {
+        fileText = await file.text();
+      } catch (e) {
+        alert(`無法讀取備份檔案：${e.message}`);
+        return;
+      }
+
+      const inspection = inspectBackupFileText(fileText);
+      if (!inspection.encrypted) {
+        const ok = await restoreVaultBackup(file, { preReadText: fileText });
+        if (ok) switchView("settings"); // 重新渲染設定頁以更新保險箱用量顯示
+        return;
+      }
+
+      openVaultPassphraseModal({
+        mode: "decrypt",
+        triggerEl: vaultImportBtn,
+        onSubmit: async (passphrase) => {
+          const res = await restoreVaultBackup(file, {
+            preReadText: fileText,
+            passphrase,
+            returnDetails: true
+          });
+          if (res.ok) {
+            setTimeout(() => switchView("settings"), 0);
+            return { ok: true };
+          }
+          if (res.cancelled) return { ok: true };
+          return { ok: false, message: res.message || "解密還原失敗。" };
+        }
+      });
     });
   }
 
@@ -641,5 +698,139 @@ export function renderSettings(container) {
 }
 
 /* ==========================================================================
-   Phase 4: Helper Methods (Voice Recognition, Achievements, Reports)
+   Phase 3 Item 5: Accessible Passphrase Modal for Web Crypto Vault Export/Import
    ========================================================================== */
+export function openVaultPassphraseModal({ mode = "encrypt", triggerEl = null, onSubmit }) {
+  const existing = document.getElementById("vault-passphrase-overlay");
+  if (existing) existing.remove();
+
+  const isEncrypt = mode === "encrypt";
+  const overlay = document.createElement("div");
+  overlay.id = "vault-passphrase-overlay";
+  overlay.className = "popup-overlay";
+  overlay.setAttribute("aria-labelledby", "vault-pass-title");
+
+  overlay.innerHTML = `
+    <div class="popup-content vault-pass-modal">
+      <div class="popup-header">
+        <h3 class="popup-title" id="vault-pass-title">
+          <i class="fa-solid fa-shield-halved" style="color:var(--accent-purple); margin-right:8px;" aria-hidden="true"></i>
+          ${isEncrypt ? "設定本機備份加密密碼 (AES-256-GCM)" : "輸入備份解密密碼"}
+        </h3>
+        <button type="button" class="btn btn-circle" id="vault-pass-close-btn" style="border:none; background:transparent;" aria-label="關閉密碼視窗">
+          <i class="fa-solid fa-xmark" style="font-size:1.15rem;" aria-hidden="true"></i>
+        </button>
+      </div>
+      <form id="vault-pass-form" class="popup-body" style="display:flex; flex-direction:column; gap:12px;">
+        <p style="font-size:0.82rem; color:var(--text-main); line-height:1.6; margin:0;">
+          ${isEncrypt
+            ? "資料將於本機使用 Web Crypto（<code>AES-256-GCM + PBKDF2</code>）加密後匯出為 <code>.enc.json</code>，即使透過電郵或通訊軟件交予督導亦無法在無密碼下拆閱。請妥善記下密碼——本平台不設密碼找回。"
+            : "偵測到加密備份檔（<code>.enc.json</code>），請輸入匯出時設定的密碼以於本機解密並還原至保險箱。"}
+        </p>
+
+        <div class="form-group" style="margin-bottom:4px;">
+          <label for="vault-pass-input">${isEncrypt ? "加密密碼（至少 6 個字元）" : "解密密碼"}</label>
+          <input type="password" id="vault-pass-input" autocomplete="${isEncrypt ? "new-password" : "current-password"}" placeholder="輸入 6–128 字元密碼" required />
+        </div>
+
+        ${isEncrypt ? `
+        <div class="form-group" style="margin-bottom:4px;">
+          <label for="vault-pass-confirm">再次確認加密密碼</label>
+          <input type="password" id="vault-pass-confirm" autocomplete="new-password" placeholder="請再次輸入相同密碼" required />
+        </div>` : ""}
+
+        <div id="vault-pass-error" class="vault-pass-error" role="alert" hidden></div>
+
+        <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
+          <button type="button" class="btn" id="vault-pass-cancel-btn">取消</button>
+          <button type="submit" class="btn btn-primary" id="vault-pass-submit-btn">
+            <i class="fa-solid ${isEncrypt ? "fa-lock" : "fa-unlock"}" aria-hidden="true"></i>
+            ${isEncrypt ? "加密並匯出 (.enc.json)" : "解密並還原"}
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  let cleanupDialog = null;
+  const closeModal = () => {
+    overlay.classList.remove("show");
+    if (cleanupDialog) {
+      cleanupDialog();
+      cleanupDialog = null;
+    }
+    setTimeout(() => overlay.remove(), 200);
+  };
+
+  const passInput = overlay.querySelector("#vault-pass-input");
+  const confirmInput = overlay.querySelector("#vault-pass-confirm");
+  const errorBox = overlay.querySelector("#vault-pass-error");
+  const submitBtn = overlay.querySelector("#vault-pass-submit-btn");
+  const form = overlay.querySelector("#vault-pass-form");
+
+  const showError = (msg) => {
+    if (!errorBox) return;
+    errorBox.textContent = msg;
+    errorBox.hidden = false;
+  };
+
+  overlay.querySelector("#vault-pass-close-btn").addEventListener("click", () => {
+    AudioSynth.playClick();
+    closeModal();
+  });
+  overlay.querySelector("#vault-pass-cancel-btn").addEventListener("click", () => {
+    AudioSynth.playClick();
+    closeModal();
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (errorBox) errorBox.hidden = true;
+
+    const pw = passInput ? passInput.value : "";
+    const check = validatePassphrase(pw);
+    if (!check.ok) {
+      showError(check.message);
+      if (passInput) passInput.focus();
+      return;
+    }
+
+    if (isEncrypt && confirmInput && pw !== confirmInput.value) {
+      showError("兩次輸入的密碼不一致，請重新確認。");
+      confirmInput.focus();
+      return;
+    }
+
+    const origHTML = submitBtn.innerHTML;
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> ${isEncrypt ? "加密中…" : "解密中…"}`;
+
+    try {
+      const res = typeof onSubmit === "function" ? await onSubmit(pw) : { ok: true };
+      if (res && res.ok === false) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origHTML;
+        showError(res.message || "處理失敗，請重試。");
+        if (passInput) {
+          passInput.focus();
+          passInput.select();
+        }
+        return;
+      }
+      closeModal();
+    } catch (err) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = origHTML;
+      showError(err?.message || "操作失敗，請重試。");
+      if (passInput) passInput.focus();
+    }
+  });
+
+  setTimeout(() => {
+    overlay.classList.add("show");
+    cleanupDialog = enhanceModalDialog(overlay, closeModal, triggerEl);
+    if (passInput) passInput.focus();
+  }, 10);
+}

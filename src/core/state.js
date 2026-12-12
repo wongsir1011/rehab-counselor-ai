@@ -44,6 +44,9 @@ export const state = {
   quoteIntervalId: null,     // 追蹤激勵金句定時器
   mysteryTimeoutId: null,    // 追蹤盲盒轉場定時器
   generatorIntervalId: null, // 追蹤個案合成進度定時器（切換視圖時清除）
+  coHideAnswers: true,       // Phase 3 Item 6：小組研討室預設先隱藏參考方向，由帶領者一鍵揭曉
+  coProjectorFocus: false,   // Phase 3 Item 6：投影大字聚焦模式
+  coTimerIntervalId: null,   // Phase 3 Item 6：現場討論計時器（切換視圖時清除）
   isSubmitting: false,       // 防止面談連點並發送出競態
   activeTurnAbortController: null,
   minimaxWorkingConfig: null, // 快取已驗證有效的 MiniMax 端點組合

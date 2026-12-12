@@ -4,6 +4,24 @@
 
 ---
 
+## [v20261212_v38_phase3_crypto_tablet_classroom] - 2026-12-12（香港時間）
+### 🎯 里程碑背景
+完成 `System Audit & Upgrade Plan` Phase 3 最後兩項工作：**項目 5（機構級本機加密備份）**與**項目 6（平板橫向分割畫面、手機單欄響應式優化與小組課室研討工具）**，補全無後端架構下的機構資料加密交換與實體工作坊現場教學支援。
+
+### 🚀 重大功能與系統升級
+- **機構級 Web Crypto API 本機加密備份（項目 5）**：
+  - 新增 `src/utils/vaultCrypto.js`：使用瀏覽器原生 `AES-256-GCM` 與 `PBKDF2-HMAC-SHA256`（預設 250,000 次疊代、隨機 16B salt 與 12B IV），提供 `encryptBackupJSON()`、`decryptBackupJSON()`、`isEncryptedVaultEnvelope()` 與 `validatePassphrase()`，密碼錯誤回傳明確 `WRONG_PASSPHRASE` 錯誤碼，全程不導入外部套件、不觸碰任何 API 金鑰。
+  - 更新 `src/core/vaultController.js` 與 `src/views/settingsView.js`：支援「匯出加密備份 (`.enc.json`)」與自動偵測密文信封的覆蓋還原流程，透過 `enhanceModalDialog()` 建立零 `window.prompt()` 的無障礙密碼輸入／確認彈窗。
+- **平板分割畫面與課室投影強化（項目 6）**：
+  - 新增 `src/core/classroomTools.js` 並更新 `src/views/coLearningView.js`、`src/core/state.js` 與 `src/core/router.js`：於「小組個案研討」新增導師工具列（預設開啟「先隱藏參考方向，待一鍵揭曉」、1／3／5 分鐘討論倒數計時器與時間到提醒、投影全螢幕專注模式），並在離開研討室時自動清除 `state.coTimerIntervalId`；修復投影區 `fa-sparkles` 圖示類別為 FontAwesome Free 實心 `fa-wand-magic-sparkles`。
+  - 升級 `index.css`：針對平板橫向（`769px–1180px`）優化左欄導覽（`210px` 與同步更新 `--sidebar-width`）及雙欄分割 `minmax(0, 1.35fr) minmax(270px, 0.95fr)` 配合 `100dvh`，針對手機（`<=768px`）恢復單欄垂直堆疊面談室，並將 `.soap-assistant-drawer` 改為 `position: fixed` 與全域 `overflow-x: clip`，消除水平溢出。
+
+### ✅ 驗證結果
+- **新增自動化測試**：`tests/phase3_crypto_and_classroom.test.mjs`（4 項 Web Crypto 加解密、錯誤密碼與課室計時／揭曉狀態機測試）與 `e2e/app.spec.mjs` Tests 9–10。
+- **Playwright Chromium E2E**：實機測試 **10/10 通過**（`49.3s`，含加密匯出密文驗證、錯誤密碼阻擋與正確密碼覆蓋還原，以及研討室工具＋`1024×768`／`390×844` 無水平溢出驗證）。
+
+---
+
 ## [v20261212_v37_phase3_branch_retry] - 2026-12-12（香港時間）
 
 ### 🌿 Phase 3 項目 4：面談關鍵點分支重試（Branch & Retry Deliberate Practice）

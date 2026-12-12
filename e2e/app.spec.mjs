@@ -1,5 +1,6 @@
 // RehabCounselor AI - Playwright Real-Browser E2E Suite (Part A)
 import { test, expect } from "@playwright/test";
+import fs from "node:fs";
 
 test.describe("RehabCounselor AI E2E Verification", () => {
   test("1. App boots cleanly with local FontAwesome, PWA manifest & Service Worker", async ({ page }) => {
@@ -431,6 +432,141 @@ test.describe("RehabCounselor AI E2E Verification", () => {
     await page.locator("#popup-content-transcript .popup-branch-retry-btn").first().click();
     await expect(page.locator("#view-title")).toContainText("分支重試（第 1 回合）");
     await expect(page.locator("#rp-branch-divider")).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("9. Phase 3 Item 5 Web Crypto AES-GCM Vault: encrypted export modal, ciphertext check & wrong/right passphrase restore", async ({ page }) => {
+    const pageErrors = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/");
+    await expect(page.locator("#view-title")).not.toHaveText("加載中...");
+
+    // Seed one wrong MI OARS attempt so exported vault contains verifiable practiceAttempts data
+    await page.locator('.nav-item[data-target="theory"]').click();
+    await page.locator("#tab-btn-mi").click();
+    await page.locator("#sub-tab-test").click();
+    await page.locator(".oars-option-card").filter({ has: page.locator(".badge-advice") }).first().click();
+    await expect(page.locator("#mi-next-btn")).toBeVisible();
+
+    await page.locator('.nav-item[data-target="settings"]').click();
+    await page.locator("#rp-vault-export-encrypted-btn").click();
+    await expect(page.locator("#vault-passphrase-overlay")).toHaveClass(/show/);
+
+    // Short passphrase validation error
+    await page.locator("#vault-pass-input").fill("123");
+    await page.locator("#vault-pass-confirm").fill("123");
+    await page.locator("#vault-pass-submit-btn").click();
+    await expect(page.locator("#vault-pass-error")).toBeVisible();
+
+    // Passphrase mismatch validation error
+    await page.locator("#vault-pass-input").fill("RehabPass1!");
+    await page.locator("#vault-pass-confirm").fill("RehabPass2!");
+    await page.locator("#vault-pass-submit-btn").click();
+    await expect(page.locator("#vault-pass-error")).toContainText("不一致");
+
+    // Valid passphrase -> downloads .enc.json file
+    await page.locator("#vault-pass-input").fill("RehabSafe2026!");
+    await page.locator("#vault-pass-confirm").fill("RehabSafe2026!");
+    const downloadPromise = page.waitForEvent("download");
+    await page.locator("#vault-pass-submit-btn").click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.enc\.json$/);
+
+    const encPath = await download.path();
+    const encRaw = fs.readFileSync(encPath, "utf8");
+    const envelope = JSON.parse(encRaw);
+    expect(envelope.format).toBe("rehab-counselor-encrypted-vault");
+    expect(envelope.algorithm).toBe("AES-GCM");
+    expect(envelope.kdf).toBe("PBKDF2");
+    expect(encRaw).not.toContain("practiceAttempts");
+    expect(encRaw).not.toContain("rehab_gemini_api_key");
+
+    // Import the encrypted file -> wrong passphrase stays open with error; right passphrase succeeds
+    await page.locator("#rp-vault-import-input").setInputFiles(encPath);
+    await expect(page.locator("#vault-passphrase-overlay")).toHaveClass(/show/);
+
+    await page.locator("#vault-pass-input").fill("WrongSecret999");
+    await page.locator("#vault-pass-submit-btn").click();
+    await expect(page.locator("#vault-pass-error")).toContainText("解密失敗");
+
+    // Enter correct passphrase -> accept overwrite confirm + restore success alert
+    page.on("dialog", async (dialog) => {
+      await dialog.accept();
+    });
+    await page.locator("#vault-pass-input").fill("RehabSafe2026!");
+    await page.locator("#vault-pass-submit-btn").click();
+    await expect(page.locator("#vault-passphrase-overlay")).toBeHidden({ timeout: 8000 });
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("10. Phase 3 Item 6 Co-Learning workshop tools (hide/reveal, timer, projector focus) & tablet/mobile layouts", async ({ page }) => {
+    const pageErrors = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/");
+    await expect(page.locator("#view-title")).not.toHaveText("加載中...");
+
+    // Workshop tools in Co-Learning Studio
+    await page.locator('.nav-item[data-target="co-learning"]').click();
+    await expect(page.locator("#co-hide-answers-toggle")).toHaveAttribute("aria-pressed", "true");
+
+    // Clicking an option in hide-answers mode records selection without spoiling explanation
+    await page.locator(".co-option-btn").first().click();
+    await expect(page.locator("#co-quiz-stage")).toContainText("小組已選（待揭曉）");
+    await expect(page.locator("#co-quiz-stage")).not.toContainText("✅ 參考方向");
+    await expect(page.locator("#co-quiz-feedback")).toBeHidden();
+    await expect(page.locator("#co-reveal-answer-btn")).toBeVisible();
+
+    // One-click reveal shows reference direction and explanation
+    await page.locator("#co-reveal-answer-btn").click();
+    await expect(page.locator("#co-quiz-stage")).toContainText("✅ 參考方向");
+    await expect(page.locator("#co-quiz-feedback")).toBeVisible();
+
+    // Timer preset 1 min -> start -> ticks down -> reset
+    await page.locator('.co-timer-preset-btn[data-timer-sec="60"]').click();
+    await expect(page.locator("#co-timer-display")).toHaveText("01:00");
+    await page.locator("#co-timer-toggle-btn").click();
+    await page.waitForTimeout(1150);
+    await expect(page.locator("#co-timer-display")).not.toHaveText("01:00");
+    await page.locator("#co-timer-reset-btn").click();
+    await expect(page.locator("#co-timer-display")).toHaveText("01:00");
+
+    // Projector focus hides right builder pane
+    await page.locator("#co-projector-focus-btn").click();
+    await expect(page.locator("#co-ai-builder-card")).toBeHidden();
+
+    // Tablet Landscape (1024x768) split-pane & Mobile (390x844) single-column check in Roleplay Room
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.locator('.nav-item[data-target="arena"]').click();
+    await page.locator("#dossier-cards-grid .dossier-card .start-roleplay-trigger").first().click();
+
+    const tabletLayout = await page.evaluate(() => {
+      const dlg = document.querySelector(".dialogue-panel").getBoundingClientRect();
+      const side = document.querySelector(".coach-sidebar").getBoundingClientRect();
+      return {
+        dlgRight: dlg.right,
+        sideLeft: side.left,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth
+      };
+    });
+    expect(tabletLayout.sideLeft).toBeGreaterThanOrEqual(tabletLayout.dlgRight - 2);
+    expect(tabletLayout.scrollWidth).toBeLessThanOrEqual(tabletLayout.innerWidth + 1);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileLayout = await page.evaluate(() => {
+      const dlg = document.querySelector(".dialogue-panel").getBoundingClientRect();
+      const side = document.querySelector(".coach-sidebar").getBoundingClientRect();
+      return {
+        dlgBottom: dlg.bottom,
+        sideTop: side.top,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth
+      };
+    });
+    expect(mobileLayout.sideTop).toBeGreaterThanOrEqual(mobileLayout.dlgBottom - 2);
+    expect(mobileLayout.scrollWidth).toBeLessThanOrEqual(mobileLayout.innerWidth + 1);
     expect(pageErrors).toEqual([]);
   });
 });

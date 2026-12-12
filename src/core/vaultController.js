@@ -3,6 +3,7 @@ import { MOCK_CASES } from "../data/mockData.js";
 import { normalizeGeminiModel } from "../services/geminiService.js";
 import { RehabCounselorDB, classifyVaultError } from "../utils/db.js";
 import { sanitizeUserName, sanitizePracticeAttempt, safeWriteStorage } from "../utils/sanitize.js";
+import { encryptBackupJSON, decryptBackupJSON, isEncryptedVaultEnvelope } from "../utils/vaultCrypto.js";
 import { state, BUILTIN_CASE_IDS, normalizeTheoryProgress, updateStaticUIStrings, updateApiBadge } from "./state.js";
 import { AudioSynth } from "./audioSynth.js";
 
@@ -269,20 +270,29 @@ export function refreshStateFromLocalStorage() {
   // 註：API 金鑰蓄意不在備份範圍內，因此不重讀，維持目前工作階段設定。
 }
 
-/** 匯出全量保險箱備份為 JSON 檔。備份**不含** API 金鑰（見 db.js EXPORTABLE_SETTINGS）。 */
-export async function downloadVaultBackup() {
+/**
+ * 匯出全量保險箱備份為 JSON（或 Web Crypto AES-256-GCM 加密 `.enc.json`）。
+ * 所有匯出格式均蓄意排除 API 金鑰（見 db.js EXPORTABLE_SETTINGS）。
+ */
+export async function downloadVaultBackup({ encrypted = false, passphrase = "" } = {}) {
   try {
     const json = state.vaultMode === "indexeddb"
       ? await RehabCounselorDB.exportFullBackupJSON()
       : RehabCounselorDB.buildBackupJSON(state.historySessions, getCustomCases(), state.practiceAttempts);
 
-    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const outputPayload = encrypted
+      ? await encryptBackupJSON(json, passphrase)
+      : json;
+
+    const blob = new Blob([outputPayload], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     const d = new Date();
     const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    a.download = `RehabCounselor_Vault_${stamp}.json`;
+    a.download = encrypted
+      ? `RehabCounselor_Vault_Encrypted_${stamp}.enc.json`
+      : `RehabCounselor_Vault_${stamp}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -290,32 +300,58 @@ export async function downloadVaultBackup() {
     return true;
   } catch (e) {
     console.error("[Vault] 匯出備份失敗：", e);
-    alert(`匯出備份失敗：${e.message}`);
-    return false;
+    if (!encrypted) {
+      alert(`匯出備份失敗：${e.message}`);
+      return false;
+    }
+    throw e;
   }
 }
 
-/** 由使用者選定的 JSON 檔覆蓋式還原保險箱。 */
-export async function restoreVaultBackup(file) {
-  if (state.vaultMode !== "indexeddb") {
-    alert("⚠️ 目前 IndexedDB 不可用（可能為無痕瀏覽模式），無法執行還原。\n請改用一般瀏覽視窗開啟本平台後再試。");
+export function inspectBackupFileText(text) {
+  return { encrypted: isEncryptedVaultEnvelope(text) };
+}
+
+/** 由使用者選定的 JSON 或加密 `.enc.json` 檔覆蓋式還原保險箱。 */
+export async function restoreVaultBackup(file, { preReadText = null, passphrase = null, returnDetails = false } = {}) {
+  const fail = (code, message) => {
+    if (returnDetails) return { ok: false, code, message };
+    alert(message);
     return false;
+  };
+
+  if (state.vaultMode !== "indexeddb") {
+    return fail(
+      "VAULT_UNAVAILABLE",
+      "⚠️ 目前 IndexedDB 不可用（可能為無痕瀏覽模式），無法執行還原。\n請改用一般瀏覽視窗開啟本平台後再試。"
+    );
   }
 
   let text = "";
   try {
-    text = await file.text();
+    text = typeof preReadText === "string" ? preReadText : await file.text();
   } catch (e) {
-    alert(`無法讀取備份檔案：${e.message}`);
-    return false;
+    return fail("READ_ERROR", `無法讀取備份檔案：${e.message}`);
+  }
+
+  let plaintext = text;
+  if (isEncryptedVaultEnvelope(text)) {
+    if (!passphrase) {
+      return fail("NEEDS_PASSPHRASE", "此為加密備份檔，請先輸入解密密碼。");
+    }
+    try {
+      plaintext = await decryptBackupJSON(text, passphrase);
+    } catch (e) {
+      return fail(e?.code || "DECRYPT_FAILED", e?.message || "解密失敗，請檢查密碼是否正確。");
+    }
   }
 
   if (!confirm("⚠️ 覆蓋式還原\n\n此操作會先清空目前保險箱內的所有面談紀錄與自定義個案，再寫入備份檔內容。\n\n目前尚未備份的資料將會遺失。確定繼續嗎？")) {
-    return false;
+    return returnDetails ? { ok: false, cancelled: true } : false;
   }
 
   try {
-    const result = await RehabCounselorDB.importFullBackupJSON(text);
+    const result = await RehabCounselorDB.importFullBackupJSON(plaintext);
     // 還原後重新載入記憶體副本，並把小型設定重新讀入 state。
     await hydrateVault();
     refreshStateFromLocalStorage();
@@ -323,11 +359,10 @@ export async function restoreVaultBackup(file) {
     updateApiBadge();
     AudioSynth.playSuccess();
     alert(`✅ 還原成功：${result.sessions} 場面談紀錄、${result.customCases} 個自定義個案、${result.practiceAttempts || 0} 筆練習紀錄已寫回保險箱。`);
-    return true;
+    return returnDetails ? { ok: true, result } : true;
   } catch (e) {
     console.error("[Vault] 還原失敗：", e);
     AudioSynth.playError();
-    alert(`還原失敗：${e.message}`);
-    return false;
+    return fail("IMPORT_ERROR", `還原失敗：${e.message}`);
   }
 }
