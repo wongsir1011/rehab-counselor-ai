@@ -1,5 +1,5 @@
 // RehabCounselor AI - Live Cantonese Roleplay Room, Supervisor Panel & Session Report
-import { generateClientReply, generateSessionReport, generateSoapSuggestions, getScriptedFlow } from "../services/geminiService.js";
+import { generateClientReply, generateClientReplyFromAudio, generateSessionReport, generateSoapSuggestions, getScriptedFlow } from "../services/geminiService.js";
 import { escHtml, formatSessionNotesForDisplay, safeWriteStorage } from "../utils/sanitize.js";
 import { exportSessionReport, exportSessionReportHTML } from "../utils/exportReport.js";
 import { state } from "../core/state.js";
@@ -11,6 +11,12 @@ import { speakCantonese, stopRecording, initVoiceRecognition } from "../core/spe
 import { switchView, discardActiveInterview } from "../core/router.js";
 import { getCaseRiskProfile, detectRiskInText, renderRiskEscalationPanelHTML } from "../core/riskProtocol.js";
 import { extractOfflineIcfClues, appendIcfClueToNotes, formatIcfClueLine, renderIcfClueChipsHTML } from "../core/icfClues.js";
+import {
+  VOICE_INPUT_MODES,
+  formatAudioDuration,
+  renderVocalFeedbackCardHTML,
+  resolveEffectiveVoiceInputMode
+} from "../core/multimodalAudio.js";
 
 export function renderOfflineScriptUnavailable(selectedCase) {
   state.activeView = "roleplay";
@@ -89,7 +95,15 @@ export function startRoleplaySession(selectedCase) {
   subtitle.textContent = `請扮演職業復康就業導師，使用 MI & ACT 技巧進行就業輔導與諮商。`;
 
   const mount = document.getElementById("content-view-mount");
-  
+  const hasMediaRecorder = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+  const hasWebSpeech = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const initialVoiceResolution = resolveEffectiveVoiceInputMode({
+    preferredMode: state.voiceInputMode,
+    hasApiKey: !!state.apiKey,
+    hasMediaRecorder,
+    hasWebSpeech
+  });
+  const isInitialGeminiAudio = initialVoiceResolution.effectiveMode === VOICE_INPUT_MODES.GEMINI_AUDIO;
   
   mount.innerHTML = `
     <div class="roleplay-room">
@@ -116,15 +130,16 @@ export function startRoleplaySession(selectedCase) {
           const ua = navigator.userAgent.toLowerCase();
           const isChrome = ua.includes("chrome") && !ua.includes("edg");
           if (!isChrome) return '';
+          const bannerDisplay = isInitialGeminiAudio ? "none" : "flex";
           const isOptimal = state.recognitionLang === 'yue-Hant-HK';
           if (isOptimal) return `
-            <div id="rp-chrome-stt-banner" style="display:flex; align-items:center; gap:8px; padding:8px 14px; margin-bottom:10px; border-radius:8px; background:rgba(6,182,212,0.08); border:1px solid rgba(6,182,212,0.25); font-size:0.78rem; color:var(--accent-cyan); transition:all 0.3s ease;">
+            <div id="rp-chrome-stt-banner" style="display:${bannerDisplay}; align-items:center; gap:8px; padding:8px 14px; margin-bottom:10px; border-radius:8px; background:rgba(6,182,212,0.08); border:1px solid rgba(6,182,212,0.25); font-size:0.78rem; color:var(--accent-cyan); transition:all 0.3s ease;">
               <i class="fa-solid fa-circle-check" style="flex-shrink:0;"></i>
-              <span>Chrome 廣東話模式已啟用 (<code style="background:var(--nested-bg-medium); padding:1px 4px; border-radius:3px; font-size:0.72rem;">yue-Hant-HK</code>)。如仍被誤判為普通話，請嘗試<b>無痕視窗</b>訪問。</span>
+              <span>Chrome 廣東話模式已啟用 (<code style="background:var(--nested-bg-medium); padding:1px 4px; border-radius:3px; font-size:0.72rem;">yue-Hant-HK</code>)。如仍被誤判為普通話，請嘗試<b>無痕視窗</b>或切換「Gemini 原生音訊」。</span>
             </div>
           `;
           return `
-            <div id="rp-chrome-stt-banner" style="display:flex; align-items:center; gap:8px; padding:8px 14px; margin-bottom:10px; border-radius:8px; background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.3); font-size:0.78rem; color:var(--accent-amber); transition:all 0.3s ease;">
+            <div id="rp-chrome-stt-banner" style="display:${bannerDisplay}; align-items:center; gap:8px; padding:8px 14px; margin-bottom:10px; border-radius:8px; background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.3); font-size:0.78rem; color:var(--accent-amber); transition:all 0.3s ease;">
               <i class="fa-solid fa-triangle-exclamation" style="flex-shrink:0;"></i>
               <span>Chrome 目前使用 <code style="background:var(--nested-bg-medium); padding:1px 4px; border-radius:3px; font-size:0.72rem;">${state.recognitionLang}</code>，廣東話可能被誤判為普通話。</span>
               <button id="rp-chrome-fix-btn" class="btn" style="margin-left:auto; padding:3px 10px; font-size:0.72rem; font-weight:700; background:rgba(251,191,36,0.15); border:1px solid rgba(251,191,36,0.4); color:var(--accent-amber); border-radius:6px; cursor:pointer; white-space:nowrap; transition:all 0.2s ease;">一鍵切換 yue-Hant-HK</button>
@@ -141,8 +156,19 @@ export function startRoleplaySession(selectedCase) {
           <div class="dialogue-history" id="rp-chat-history" aria-live="polite" aria-label="模擬面談對話紀錄"></div>
         </div>
 
-        <!-- Input Console (Phase 4 upgrade with STT) -->
+        <!-- Input Console (Phase 4 STT + Phase 3 Gemini Native Audio) -->
         <div style="margin-top:16px; display:flex; flex-direction:column; gap:8px;">
+          <div class="voice-mode-bar">
+            <div class="voice-mode-switcher" role="group" aria-label="語音輸入模式">
+              <button type="button" id="rp-voice-mode-webspeech" class="voice-mode-btn ${!isInitialGeminiAudio ? 'active' : ''}" aria-pressed="${!isInitialGeminiAudio}">
+                <i class="fa-solid fa-globe" aria-hidden="true"></i> 瀏覽器語音 STT
+              </button>
+              <button type="button" id="rp-voice-mode-gemini" class="voice-mode-btn ${isInitialGeminiAudio ? 'active' : ''} ${!(state.apiKey && hasMediaRecorder) ? 'locked' : ''}" aria-pressed="${isInitialGeminiAudio}" title="${!(state.apiKey && hasMediaRecorder) ? '需先於「系統設定」配置 Google Gemini API 金鑰方可使用原生音訊' : '切換至 Gemini 原生音訊（捕捉語氣與停頓）'}">
+                <i class="fa-solid fa-microphone-lines" aria-hidden="true"></i> Gemini 原生音訊 · 語氣評核
+              </button>
+            </div>
+          </div>
+
           <div class="voice-input-container">
             <button class="btn-voice-mic" id="rp-voice-mic-btn" title="🎙️ 點擊用語音對話 (廣東話)" aria-label="開始或停止廣東話語音輸入">
               <i class="fa-solid fa-microphone"></i>
@@ -157,7 +183,9 @@ export function startRoleplaySession(selectedCase) {
                 <div class="wave-bar"></div>
               </div>
             </div>
-            <span style="font-size:0.75rem; color:var(--text-muted);" id="rp-voice-status-text">點擊麥克風即可直接講話 (Cantonese STT)</span>
+            <span id="rp-voice-timer" class="voice-record-timer" hidden>00:00 / 01:00</span>
+            <button type="button" id="rp-voice-cancel-btn" class="voice-cancel-btn" hidden aria-label="取消錄音"><i class="fa-solid fa-xmark" aria-hidden="true"></i> 取消</button>
+            <span style="font-size:0.75rem; color:var(--text-muted);" id="rp-voice-status-text" role="status" aria-live="polite">點擊麥克風即可直接講話 (Cantonese STT)</span>
           </div>
 
           <!-- Phase 13: Empathy Sentiment Heuristics HUD -->
@@ -196,6 +224,12 @@ export function startRoleplaySession(selectedCase) {
           <div id="rp-coach-feedback" role="status" aria-live="polite" style="font-size:0.82rem; color:var(--text-muted); line-height:1.5; background:var(--nested-bg-medium); padding:10px; border-radius:8px; border:1px dashed var(--card-border);">
             尚未有督導分析。開始與案主對話後，督導提示會即時出現在此處，無需點擊。
           </div>
+          <section id="rp-vocal-feedback-section" class="vocal-feedback-card" aria-label="語音語氣與同理溫度評核" hidden>
+            <div class="vocal-feedback-header">
+              <span><i class="fa-solid fa-wave-square" aria-hidden="true"></i> 原音語氣與同理溫度評核（Gemini 原生音訊）</span>
+            </div>
+            <div id="rp-vocal-feedback-body" class="vocal-feedback-body"></div>
+          </section>
           <section id="rp-icf-clues-section" class="icf-clues-tray" aria-label="本輪 ICF 臨床線索">
             <div class="icf-clues-header">
               <span><i class="fa-solid fa-layer-group" aria-hidden="true"></i> 本輪 ICF 線索（點擊一鍵收錄至 ICF 評估表）</span>
@@ -421,8 +455,10 @@ export function startRoleplaySession(selectedCase) {
     });
   }
 
-  // Initialize Speech Recognition STT (Phase 4)
-  initVoiceRecognition(textInput);
+  // Initialize Speech Recognition STT & Gemini Native Audio (Phase 4 + Phase 3)
+  initVoiceRecognition(textInput, {
+    onAudioTurnReady: (audioPayload) => submitAudioMessageToAI(audioPayload)
+  });
 
   // Chrome Cantonese STT one-click fix banner handler
   const chromeFixBtn = document.getElementById("rp-chrome-fix-btn");
@@ -485,6 +521,13 @@ export function renderChatBubble(sender, text, opts = {}) {
     meta.appendChild(tag);
   }
 
+  if (sender === "user" && Number.isFinite(opts.audioDurationSec) && opts.audioDurationSec > 0) {
+    const audioTag = document.createElement("span");
+    audioTag.className = "bubble-audio-tag";
+    audioTag.innerHTML = `<i class="fa-solid fa-microphone-lines" aria-hidden="true"></i> 原音 ${escHtml(formatAudioDuration(opts.audioDurationSec * 1000))}`;
+    meta.appendChild(audioTag);
+  }
+
   if (sender === "ai") {
     const replayBtn = document.createElement("button");
     replayBtn.className = "bubble-replay-btn";
@@ -498,6 +541,7 @@ export function renderChatBubble(sender, text, opts = {}) {
   }
 
   const txt = document.createElement("div");
+  txt.className = "bubble-text";
   txt.textContent = text;
 
   bubble.appendChild(meta);
@@ -507,6 +551,65 @@ export function renderChatBubble(sender, text, opts = {}) {
   // Scroll to bottom
   chatFeed.scrollTop = chatFeed.scrollHeight;
   return bubble;
+}
+
+function beginTypingFeedback() {
+  const chatFeed = document.getElementById("rp-chat-history");
+  const activeAvatar = document.getElementById("rp-active-avatar");
+  if (activeAvatar) activeAvatar.classList.add("avatar-pulsing-glow");
+  let typingEl = null;
+  if (chatFeed) {
+    typingEl = document.createElement("div");
+    typingEl.className = "chat-bubble bubble-ai";
+    typingEl.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> 案主正低頭思考回應...`;
+    chatFeed.appendChild(typingEl);
+    chatFeed.scrollTop = chatFeed.scrollHeight;
+  }
+  return { chatFeed, activeAvatar, typingEl };
+}
+
+function endTypingFeedback(typingEl, activeAvatar) {
+  if (typingEl) typingEl.remove();
+  if (activeAvatar) activeAvatar.classList.remove("avatar-pulsing-glow");
+}
+
+function renderTurnSuccessOutputs({ reply, coachHint, icfClues, userText, vocalFeedback = null, scripted = false }) {
+  const riskMount = document.getElementById("rp-risk-escalation-mount");
+  if (riskMount && !riskMount.innerHTML.trim()) {
+    const detected = detectRiskInText(reply) || detectRiskInText(userText);
+    if (detected) {
+      riskMount.innerHTML = renderRiskEscalationPanelHTML(detected);
+    }
+  }
+
+  const coachFeedback = document.getElementById("rp-coach-feedback");
+  if (coachFeedback) {
+    coachFeedback.innerHTML = escHtml(coachHint).replace(/\n/g, "<br>");
+    coachFeedback.style.color = "var(--text-main)";
+    setCoachPanelVisible(true);
+  }
+
+  const vocalSection = document.getElementById("rp-vocal-feedback-section");
+  const vocalBody = document.getElementById("rp-vocal-feedback-body");
+  if (vocalSection && vocalBody) {
+    const vocalMarkup = vocalFeedback ? renderVocalFeedbackCardHTML(vocalFeedback) : "";
+    if (vocalMarkup) {
+      vocalBody.innerHTML = vocalMarkup;
+      vocalSection.hidden = false;
+    } else {
+      vocalBody.innerHTML = "";
+      vocalSection.hidden = true;
+    }
+  }
+
+  renderLiveIcfClues(icfClues);
+}
+
+function setTurnSubmitDisabled(disabled) {
+  const sendBtn = document.getElementById("rp-send-btn");
+  const micBtn = document.getElementById("rp-voice-mic-btn");
+  if (sendBtn) sendBtn.disabled = disabled;
+  if (micBtn) micBtn.disabled = disabled;
 }
 
 export async function handleTextSubmit(inputEl) {
@@ -522,8 +625,7 @@ export async function submitMessageToAI(text) {
   if (state.isSubmitting || !state.activeSession) return;
   state.isSubmitting = true;
   const sessionRef = state.activeSession;
-  const sendBtn = document.getElementById("rp-send-btn");
-  if (sendBtn) sendBtn.disabled = true;
+  setTurnSubmitDisabled(true);
 
   const turnController = new AbortController();
   state.activeTurnAbortController = turnController;
@@ -553,19 +655,7 @@ export async function submitMessageToAI(text) {
   }
 
   // 2. Render typing indicator
-  let typingEl = null;
-  const chatFeed = document.getElementById("rp-chat-history");
-  const activeAvatar = document.getElementById("rp-active-avatar");
-  if (activeAvatar) {
-    activeAvatar.classList.add("avatar-pulsing-glow");
-  }
-  if (chatFeed) {
-    typingEl = document.createElement("div");
-    typingEl.className = "chat-bubble bubble-ai";
-    typingEl.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin"></i> 案主正低頭思考回應...`;
-    chatFeed.appendChild(typingEl);
-    chatFeed.scrollTop = chatFeed.scrollHeight;
-  }
+  const { chatFeed, activeAvatar, typingEl } = beginTypingFeedback();
 
   try {
     // 3. Call Gemini / Mock reply
@@ -583,49 +673,22 @@ export async function submitMessageToAI(text) {
     // 若同工在等待回應期間已放棄或離開面談，靜默中止，絕不污染狀態或於他頁播放語音
     if (state.activeSession !== sessionRef) return;
 
-    // Remove typing
-    if (typingEl) typingEl.remove();
-    if (activeAvatar) {
-      activeAvatar.classList.remove("avatar-pulsing-glow");
-    }
+    endTypingFeedback(typingEl, activeAvatar);
 
     // 4. Add reply to history & render bubble
-    //    M6：scripted 一併寫入會話記錄；M11 / D27：逐回合寫入 coachHint，供歷史檢視與督導報告審閱。
     const modelEntry = { role: "model", text: reply, coachHint: coachHint };
     if (scripted) modelEntry.scripted = true;
     sessionRef.history.push(modelEntry);
     const bubbleEl = renderChatBubble("ai", reply, { scripted: !!scripted });
 
-    // M11 / D25：若案主回應或對話中觸發風險披露關鍵訊號，立即於同一畫面浮現危機處置與轉介指引
-    const riskMount = document.getElementById("rp-risk-escalation-mount");
-    if (riskMount && !riskMount.innerHTML.trim()) {
-      const detected = detectRiskInText(reply) || detectRiskInText(text);
-      if (detected) {
-        riskMount.innerHTML = renderRiskEscalationPanelHTML(detected);
-      }
-    }
-
     // 5. Trigger Cantonese TTS Synthesis
     speakCantonese(reply, bubbleEl);
 
-    // 6. Update AI Coach Feedback Sidebar
-    //    PRD v3 (AI Gateway)：督導提示必須「visible by default on arrival」。
-    //    仍可由同工手動收合，但絕不預設隱藏。
-    const coachFeedback = document.getElementById("rp-coach-feedback");
-    if (coachFeedback) {
-      coachFeedback.innerHTML = escHtml(coachHint).replace(/\n/g, "<br>");
-      coachFeedback.style.color = "var(--text-main)";
-      setCoachPanelVisible(true);
-    }
-
-    // 7. Update Live In-Room ICF Clues Tray (Part B / Closes D12)
-    renderLiveIcfClues(icfClues);
+    // 6. Risk escalation, supervisor feedback, hide stale vocal card & live ICF clues
+    renderTurnSuccessOutputs({ reply, coachHint, icfClues, userText: text, vocalFeedback: null, scripted: !!scripted });
 
   } catch (error) {
-    if (typingEl) typingEl.remove();
-    if (activeAvatar) {
-      activeAvatar.classList.remove("avatar-pulsing-glow");
-    }
+    endTypingFeedback(typingEl, activeAvatar);
 
     // 使用者切換視圖主動中止請求時靜默結束，不彈出錯誤警告
     if ((error && error.name === "AbortError") || state.activeSession !== sessionRef) {
@@ -653,11 +716,8 @@ export async function submitMessageToAI(text) {
       sessionRef.promptModifiers = queuedModifiers.concat(sessionRef.promptModifiers || []);
     }
 
-    // 離線示範的劇本邊界是常態狀況，不是失敗；措辭必須誠實區分，
-    // 否則把正常的「示範播完了」講成系統故障，同樣是誤導。
     const isDemoBoundary = error.code === "OFFLINE_NO_SCRIPT" || error.code === "OFFLINE_SCRIPT_EXHAUSTED";
 
-    // 面板改為中性狀態，不留上一回合的分析假裝成本回合的結果，也不填任何臨床內容。
     const coachFeedback = document.getElementById("rp-coach-feedback");
     if (coachFeedback) {
       if (isDemoBoundary) {
@@ -675,8 +735,106 @@ export async function submitMessageToAI(text) {
       state.activeTurnAbortController = null;
     }
     state.isSubmitting = false;
-    const currentSendBtn = document.getElementById("rp-send-btn");
-    if (currentSendBtn) currentSendBtn.disabled = false;
+    setTurnSubmitDisabled(false);
+  }
+}
+
+/**
+ * Phase 3: 以 MediaRecorder 錄製之廣東話原音直接送交 Gemini 單次往返，
+ * 同時取得逐字稿、聲學語氣評核、案主回應、督導提示與 ICF 線索。
+ * 原始音訊僅存在記憶體中供該次請求使用，絕不存入 IndexedDB 或 localStorage。
+ */
+export async function submitAudioMessageToAI({ base64, mimeType, durationMs }) {
+  if (state.isSubmitting || !state.activeSession) return;
+  state.isSubmitting = true;
+  const sessionRef = state.activeSession;
+  setTurnSubmitDisabled(true);
+
+  const turnController = new AbortController();
+  state.activeTurnAbortController = turnController;
+
+  const durationSec = Math.max(1, Math.round((durationMs || 0) / 1000));
+  const placeholderBubble = renderChatBubble(
+    "user",
+    `🎙️ 廣東話原音（${formatAudioDuration(durationMs)}）· 正在進行原生音訊理解與語氣評核…`,
+    { audioDurationSec: durationSec }
+  );
+
+  const queuedModifiers = (sessionRef.promptModifiers || []).slice();
+  const modifiersText = queuedModifiers.length > 0 ? queuedModifiers.join("\n") : "";
+  if (queuedModifiers.length > 0) {
+    sessionRef.promptModifiers = [];
+  }
+
+  const historyContext = sessionRef.history.slice();
+  const { activeAvatar, typingEl } = beginTypingFeedback();
+
+  try {
+    const { transcript, vocalFeedback, reply, coachHint, icfClues } = await generateClientReplyFromAudio(
+      state.apiKey,
+      state.selectedModel,
+      state.activeCase,
+      historyContext,
+      { base64, mimeType, modifiersText },
+      turnController.signal
+    );
+
+    if (state.activeSession !== sessionRef) return;
+
+    endTypingFeedback(typingEl, activeAvatar);
+
+    // 補回轉錄逐字稿到原音氣泡
+    if (placeholderBubble) {
+      const txtEl = placeholderBubble.querySelector(".bubble-text");
+      if (txtEl) txtEl.textContent = transcript;
+    }
+
+    // 寫入持久結構（只存轉錄與評核結構，絕不存 base64 原始音訊）
+    const persistedUserText = modifiersText ? `${transcript}\n\n${modifiersText}` : transcript;
+    sessionRef.history.push({
+      role: "user",
+      text: persistedUserText,
+      inputMode: "audio",
+      audioDurationSec: durationSec
+    });
+
+    const modelEntry = { role: "model", text: reply, coachHint };
+    if (vocalFeedback) modelEntry.vocalFeedback = vocalFeedback;
+    sessionRef.history.push(modelEntry);
+
+    const aiBubbleEl = renderChatBubble("ai", reply);
+    speakCantonese(reply, aiBubbleEl);
+
+    renderTurnSuccessOutputs({ reply, coachHint, icfClues, userText: transcript, vocalFeedback });
+  } catch (error) {
+    endTypingFeedback(typingEl, activeAvatar);
+
+    if ((error && error.name === "AbortError") || state.activeSession !== sessionRef) {
+      return;
+    }
+
+    if (placeholderBubble && placeholderBubble.parentElement) {
+      placeholderBubble.remove();
+    }
+
+    if (queuedModifiers.length > 0) {
+      sessionRef.promptModifiers = queuedModifiers.concat(sessionRef.promptModifiers || []);
+    }
+
+    const coachFeedback = document.getElementById("rp-coach-feedback");
+    if (coachFeedback) {
+      coachFeedback.textContent = "本回合原生音訊理解未完成，系統未寫入任何逐字稿或評核紀錄。你可以重新錄音或改以文字輸入。";
+      coachFeedback.style.color = "var(--text-muted)";
+      setCoachPanelVisible(true);
+    }
+
+    alert(`原音多模態分析失敗：${error.message}`);
+  } finally {
+    if (state.activeTurnAbortController === turnController) {
+      state.activeTurnAbortController = null;
+    }
+    state.isSubmitting = false;
+    setTurnSubmitDisabled(false);
   }
 }
 

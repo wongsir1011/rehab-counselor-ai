@@ -2,6 +2,7 @@
 import { MOCK_CASES, TRANSLATIONS } from "../data/mockData.js";
 import { normalizeGeminiModel } from "../services/geminiService.js";
 import { sanitizeUserName, safeReadStorageJSON, safeWriteStorage } from "../utils/sanitize.js";
+import { normalizeVoiceInputMode } from "./multimodalAudio.js";
 
 export const state = {
   activeView: "dashboard",
@@ -58,6 +59,12 @@ export const state = {
   // 唯一讀取點（實戰特工徽章）改用 computeCounselorRecord().distinctCaseIds。
   isRecording: false,
   recognition: null,
+  voiceInputMode: normalizeVoiceInputMode(localStorage.getItem("rehab_voice_input_mode")),
+  mediaRecorder: null,
+  recordingTimerId: null,
+  recordingStartedAt: 0,
+  recordingAborted: false,
+  fftOwnsStream: false,
   recognitionLang: localStorage.getItem("rehab_recognition_lang") || (() => {
     const ua = navigator.userAgent.toLowerCase();
     const isSafari = ua.includes("safari") && !ua.includes("chrome") && !ua.includes("chromium") && !ua.includes("android");

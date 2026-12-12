@@ -4,6 +4,29 @@
 
 ---
 
+## [v20261212_v36_phase3_gemini_native_audio] - 2026-12-12（香港時間）
+
+### 🎙️ Phase 3 項目 1：真實語音多模態升級（Gemini 原生音訊）
+
+在零後端、嚴格無循環相依（24 支 live JS 模組 DAG）與嚴格 CSP 架構下，新增選配的「**Gemini 原生音訊多模態**」語音輸入引擎，補齊瀏覽器 Web Speech STT 對廣東話辨識及聲學情感捕捉的限制：
+
+*   **核心多模態音訊閘控與資料清洗（`src/core/multimodalAudio.js`、`src/utils/sanitize.js`）**
+    *   新增 `multimodalAudio.js`：提供 `VOICE_INPUT_MODES`、誠實能力閘控 `resolveEffectiveVoiceInputMode()`（無 Gemini 金鑰或無 `MediaRecorder` 時絕不偽裝啟用）、`pickSupportedAudioMimeType()`、`normalizeAudioMimeType()`（支援 WebM/Opus、MP4/M4A、OGG、WAV、MP3、AAC、FLAC）、`validateAudioPayload()`（最短 400ms / 最長 60s / 上限 10MB）、8KB 分塊 `arrayBufferToBase64()`、白名單清洗 `sanitizeVocalFeedback()` 與全逸出視覺卡片渲染 `renderVocalFeedbackCardHTML()`。
+    *   `sanitize.js` 更新 `sanitizeSessionRecord()`，對還原紀錄保留白名單化的 `inputMode === "audio"`、`audioDurationSec`（1–300 秒）與 `vocalFeedback` 結構，徹底拒絕原始 `base64` 或未知欄位進入保險箱。
+*   **4 合 1 單次往返原音臨床分析（`src/services/geminiService.js`）**
+    *   擴充 `callGeminiAPI()` 支援 `extraUserParts`（包含音訊時逾時放寬至 45 秒，維持 `x-goog-api-key` Header 與單次每日呼叫計數）。
+    *   新增 `generateClientReplyFromAudio()`：單次往返送出音訊 `inlineData`，透過 `responseSchema` 強制同時回傳：香港廣東話逐字稿（`transcript`）、聲學語氣評核（`vocalFeedback`：`tone`／`pace`／`empathyWarmth`／`observation`）、結合語氣感知的案主回應（`reply`）、督導提示（`coachHint`）及 `icfClues`。無金鑰時立即拋出 `OFFLINE_AUDIO_REQUIRES_KEY` 絕不造假；`generateSessionReport()` 亦會一併納入逐回合聲學觀察。
+*   **單一麥克風串流、室設雙軌切換與報告審計呈現（`src/core/speechEngine.js`、`roleplayView.js`、`settingsView.js`、`analyticsView.js`、`exportReport.js`、`index.css`）**
+    *   `speechEngine.js` 實作 `startGeminiAudioRecording()`／`finishGeminiAudioRecording()`／`cancelGeminiAudioRecording()`，單一 `MediaStream` 共用即時 FFT 頻譜，切換分頁或放棄面談時由 `stopRecording()` 自動釋放麥克風軌道。
+    *   面談室新增 `#rp-voice-mode-webspeech` / `#rp-voice-mode-gemini` 即時切換（無金鑰時透過 `.locked` 與 `role="status"` 即時提示）、錄音計時器 `#rp-voice-timer`、取消按鈕 `#rp-voice-cancel-btn` 與 `#rp-vocal-feedback-section` 原音語氣評核卡；設定頁同步加入 `#set-voice-input-mode`；Analytics 歷史詳情彈窗、Markdown 與獨立 A4 HTML/PDF 臨床督導報告完整呈現「原音」標記與「AI 聲學語氣評核」。
+    *   修正 `@keyframes mic-pulsing-glow` 的 `transform: scale(...)` 跳動，保留光暈並徹底穩定錄音按鈕命中區。
+*   **自動化測試與誠實驗證註記**
+    *   新增 `tests/phase3_multimodal_audio.test.mjs`（5 項單元／安全／Gemini `inlineData` 測試）與 `e2e/app.spec.mjs` 測試 7（深淺主題選單對比度、無金鑰誠實阻擋、模擬 `MediaRecorder` ＋ Gemini 路由攔截＋ Analytics 持久化全流程）。
+    *   **驗證狀態**：`npm run check`（**56/56** 項 Node 測試＋26 檔語法／DAG 無循環檢查）、`npm run build`（Vite）與 `npm run test:e2e`（實機 Chrome **7/7** 通過，32.2s）全數綠燈。
+    *   **誠實註記（待實機線下驗收）**：真實硬體麥克風搭配真實 Google Gemini API 金鑰在廣東話即時語音轉錄與聲學溫度微細判斷上的實際表現，仍待擁有者於正式環境線下驗收。
+
+---
+
 ## [v20261205_v35_part_b_clinical_tools] - 2026-12-08（香港時間）
 
 ### 🧩 Part B 臨床功能升級：面談室即時 ICF 線索一鍵收錄 ＋ 督導專用列印友善 HTML/PDF 審閱報告

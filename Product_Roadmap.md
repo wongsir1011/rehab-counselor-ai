@@ -241,3 +241,7 @@ PRD v4（2026-08-29 批准）新增之全部能力均已於 Milestones 7–12 �
 ### Part B：督導專用列印友善 HTML/PDF 報告 ＋ 面談室即時 ICF 線索一鍵收錄 [Completed ✅]
 - **面談室即時 ICF 臨床線索一鍵收錄（關閉歷史 D12 落差）**：新增 `src/core/icfClues.js` 並擴充 `generateClientReply()` 單次往返 `responseSchema`（線上回傳結構化 `icfClues`，離線從個案原檔 `icf_factors` 決定性抽取不造假），於面談室 AI 督導卡下方即時呈現六維度 ICF 線索膠囊，點擊即可防重複附加至右側 `ICF 臨床評估表` 筆記。
 - **督導專用列印友善獨立 HTML/PDF 審閱報告**：`src/utils/exportReport.js` 新增純函式 `buildSessionReportHTML()` 與 `exportSessionReportHTML()`（全面 `escHtml()` 逸出、零 `<script>` 標籤、A4 `@media print` 樣式），內含嵌入式 SVG 五維雷達圖（離線無評估則誠實留白）、SOAP + ICF 雙筆記、逐回合對話與 AI 督導提示對照表及真人督導簽署欄；已接入報告頁、離線完成頁與歷史詳情彈窗三處入口。
+
+### Phase 3 項目 1：真實語音多模態升級（Gemini 原生音訊） [Completed ✅]
+- **雙軌語音輸入切換與誠實閘控**：新增 `src/core/multimodalAudio.js` 並升級 `speechEngine.js`、`settingsView.js` 與 `roleplayView.js`，支援於設定頁及面談室內切換 **Web Speech STT** 與 **Gemini 原生音訊（`MediaRecorder` 最長 60 秒／10MB，單一麥克風串流共用 FFT 頻譜）**；無 API 金鑰或環境不支援時誠實提示並維持現有模式，絕不偽造轉錄或語氣評核。
+- **單次往返 4 合 1 原音臨床分析（ADR-0002）**：`geminiService.js` 新增 `generateClientReplyFromAudio()`，沿用 `x-goog-api-key` Header 與單次每日額度計數，單次送出音訊 `inlineData` 並強制結構化回傳廣東話逐字稿（`transcript`）、聲學語氣／語速停頓／同理溫度評核（`vocalFeedback`）、案主回應、臨床督導建議與 `icfClues`；原始音訊僅存記憶體不寫入本機保險箱，`vocalFeedback` 完整保存並納入 Analytics 詳情彈窗、Markdown 與 HTML/PDF 臨床督導報告（實機真實麥克風＋真實 Gemini 金鑰粵語聲學準確度仍待擁有者線下驗收）。

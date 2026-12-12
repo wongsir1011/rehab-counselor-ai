@@ -1,6 +1,15 @@
-// RehabCounselor AI - Cantonese Dual-Engine TTS Router, Continuous STT & FFT Visualizer
+// RehabCounselor AI - Cantonese Dual-Engine TTS Router, Continuous STT, Gemini Native Audio Recorder & FFT Visualizer
 import { state } from "./state.js";
 import { AudioSynth } from "./audioSynth.js";
+import {
+  VOICE_INPUT_MODES,
+  MAX_AUDIO_DURATION_MS,
+  pickSupportedAudioMimeType,
+  validateAudioPayload,
+  arrayBufferToBase64,
+  formatAudioDuration,
+  resolveEffectiveVoiceInputMode
+} from "./multimodalAudio.js";
 
 export function initSpeechEngine(onVoicesUpdated = null) {
   // 獨立初始化語音合成播放 (SpeechSynthesis) 的聲音清單，不依賴麥克風辨識支援度
@@ -10,6 +19,20 @@ export function initSpeechEngine(onVoicesUpdated = null) {
       state.voices = window.speechSynthesis.getVoices();
       if (typeof onVoicesUpdated === "function") onVoicesUpdated();
     };
+  }
+}
+
+function releaseAudioStream(stream) {
+  if (!stream) return;
+  try {
+    stream.getTracks().forEach(track => track.stop());
+  } catch (e) {}
+}
+
+function clearRecordingTimer() {
+  if (state.recordingTimerId) {
+    clearInterval(state.recordingTimerId);
+    state.recordingTimerId = null;
   }
 }
 
@@ -23,6 +46,9 @@ export function stopRecording() {
       state.recognition.abort();
     } catch(e) {}
     state.isRecording = false;
+  }
+  if (state.mediaRecorder || state.recordingTimerId) {
+    cancelGeminiAudioRecording();
   }
   // Defensive Phase 6 cleanup to avoid browser recording indicator leaks
   stopVoiceFFT();
@@ -494,36 +520,359 @@ export function speakWebSpeech(cleanText, bubbleEl = null, forcePlay = false) {
  * 疊在面談房間之上而不取代它，失敗時移除即可完整退回。
  */
 
-export function initVoiceRecognition(inputEl) {
-  const micBtn = document.getElementById("rp-voice-mic-btn");
-  const waveHud = document.getElementById("rp-voice-wave-hud");
-  const statusText = document.getElementById("rp-voice-status-text");
-
-  if (!micBtn) return;
-
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    micBtn.style.display = "none";
-    statusText.textContent = "您的瀏覽器不支援廣東話語音識別，請使用文字輸入。";
+/**
+ * Phase 3: 使用 MediaRecorder 錄製輔導員廣東話原音，單流共用 FFT 視覺化。
+ * 原始音訊只在記憶體停留至 onComplete 回傳 base64，絕不寫入持久儲存。
+ */
+export async function startGeminiAudioRecording({ onTick, onComplete, onError } = {}) {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    const err = new Error("此瀏覽器不支援 MediaRecorder 原音錄製，請改用現代桌面／流動瀏覽器或文字輸入。");
+    if (typeof onError === "function") onError(err);
     return;
   }
 
-  const recognition = new SpeechRecognition();
-  recognition.continuous = true;
-  recognition.lang = state.recognitionLang;
-  recognition.interimResults = true;
-  recognition.maxAlternatives = 1;
+  // 避免錄進正在播放的案主合成語音
+  if (typeof window !== "undefined" && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
+  clearAllSpeakingStates();
 
-  state.recognition = recognition;
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  } catch (err) {
+    const wrapped = new Error(err && err.name === "NotAllowedError"
+      ? "未授權使用麥克風，請於瀏覽器網址列允許麥克風權限後再試。"
+      : `無法啟動麥克風：${err?.message || "未知錯誤"}`);
+    if (typeof onError === "function") onError(wrapped);
+    return;
+  }
+
+  const supportedMime = pickSupportedAudioMimeType((candidate) =>
+    typeof MediaRecorder.isTypeSupported === "function" && MediaRecorder.isTypeSupported(candidate)
+  );
+
+  let recorder;
+  try {
+    recorder = supportedMime ? new MediaRecorder(stream, { mimeType: supportedMime }) : new MediaRecorder(stream);
+  } catch (err) {
+    releaseAudioStream(stream);
+    if (typeof onError === "function") onError(new Error(`無法初始化錄音器：${err?.message || err}`));
+    return;
+  }
+
+  const chunks = [];
+  state.mediaRecorder = recorder;
+  state.audioStream = stream;
+  state.fftOwnsStream = false;
+  state.isRecording = true;
+  state.recordingAborted = false;
+  state.recordingStartedAt = Date.now();
+
+  recorder.ondataavailable = (ev) => {
+    if (ev && ev.data && ev.data.size > 0) {
+      chunks.push(ev.data);
+    }
+  };
+
+  recorder.onerror = (ev) => {
+    clearRecordingTimer();
+    const aborted = state.recordingAborted;
+    state.isRecording = false;
+    state.mediaRecorder = null;
+    state.recordingAborted = false;
+    stopVoiceFFT();
+    releaseAudioStream(stream);
+    if (state.audioStream === stream) state.audioStream = null;
+    if (!aborted && typeof onError === "function") {
+      onError(new Error(`錄音過程中發生錯誤：${ev?.error?.message || "未知裝置異常"}`));
+    }
+  };
+
+  recorder.onstop = async () => {
+    clearRecordingTimer();
+    const aborted = state.recordingAborted;
+    const durationMs = Math.max(0, Date.now() - (state.recordingStartedAt || Date.now()));
+    state.isRecording = false;
+    state.mediaRecorder = null;
+    state.recordingAborted = false;
+
+    stopVoiceFFT();
+    releaseAudioStream(stream);
+    if (state.audioStream === stream) state.audioStream = null;
+
+    if (aborted) return;
+
+    try {
+      const rawMime = recorder.mimeType || supportedMime || (chunks[0] && chunks[0].type) || "audio/webm";
+      const blob = new Blob(chunks, { type: rawMime });
+      const check = validateAudioPayload({
+        byteLength: blob.size,
+        durationMs,
+        mimeType: rawMime
+      });
+      if (!check.ok) {
+        throw new Error(check.message);
+      }
+      const buffer = await blob.arrayBuffer();
+      const base64 = arrayBufferToBase64(buffer);
+      if (!base64) {
+        throw new Error("音訊編碼失敗，請重試錄音。");
+      }
+      if (typeof onComplete === "function") {
+        onComplete({
+          base64,
+          mimeType: check.mimeType,
+          durationMs
+        });
+      }
+    } catch (err) {
+      if (typeof onError === "function") onError(err);
+    }
+  };
+
+  clearRecordingTimer();
+  state.recordingTimerId = setInterval(() => {
+    const elapsed = Math.max(0, Date.now() - state.recordingStartedAt);
+    if (typeof onTick === "function") onTick(elapsed);
+    if (elapsed >= MAX_AUDIO_DURATION_MS) {
+      finishGeminiAudioRecording();
+    }
+  }, 250);
+
+  startVoiceFFT(stream);
+  recorder.start(250);
+}
+
+export function finishGeminiAudioRecording() {
+  state.recordingAborted = false;
+  clearRecordingTimer();
+  if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+    try {
+      state.mediaRecorder.stop();
+    } catch (e) {}
+  }
+}
+
+export function cancelGeminiAudioRecording() {
+  state.recordingAborted = true;
+  clearRecordingTimer();
+  state.isRecording = false;
+  if (state.mediaRecorder && state.mediaRecorder.state !== "inactive") {
+    try {
+      state.mediaRecorder.stop();
+    } catch (e) {
+      state.mediaRecorder = null;
+      releaseAudioStream(state.audioStream);
+      state.audioStream = null;
+    }
+  } else {
+    state.mediaRecorder = null;
+    releaseAudioStream(state.audioStream);
+    state.audioStream = null;
+  }
+  stopVoiceFFT();
+}
+
+export function initVoiceRecognition(inputEl, { onAudioTurnReady } = {}) {
+  const micBtn = document.getElementById("rp-voice-mic-btn");
+  const waveHud = document.getElementById("rp-voice-wave-hud");
+  const statusText = document.getElementById("rp-voice-status-text");
+  const timerEl = document.getElementById("rp-voice-timer");
+  const cancelBtn = document.getElementById("rp-voice-cancel-btn");
+  const modeWebSpeechBtn = document.getElementById("rp-voice-mode-webspeech");
+  const modeGeminiBtn = document.getElementById("rp-voice-mode-gemini");
+
+  if (!micBtn || !statusText) return;
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const hasMediaRecorder = typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+
+  let recognition = null;
   let finalAccumulated = "";
 
+  if (SpeechRecognition) {
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.lang = state.recognitionLang;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    state.recognition = recognition;
+  } else {
+    state.recognition = null;
+  }
+
+  let activeMode = VOICE_INPUT_MODES.WEB_SPEECH;
+
+  const resetRecordingUI = () => {
+    micBtn.classList.remove("recording");
+    if (waveHud) waveHud.classList.remove("active");
+    if (timerEl) {
+      timerEl.hidden = true;
+      timerEl.textContent = `00:00 / ${formatAudioDuration(MAX_AUDIO_DURATION_MS)}`;
+    }
+    if (cancelBtn) cancelBtn.hidden = true;
+  };
+
+  const applyModeUI = (overrideMessage = "", overrideColor = "") => {
+    const resolved = resolveEffectiveVoiceInputMode({
+      preferredMode: state.voiceInputMode,
+      hasApiKey: !!state.apiKey,
+      hasMediaRecorder,
+      hasWebSpeech: !!SpeechRecognition
+    });
+    activeMode = resolved.effectiveMode;
+
+    if (modeWebSpeechBtn) {
+      const isWs = activeMode === VOICE_INPUT_MODES.WEB_SPEECH;
+      modeWebSpeechBtn.classList.toggle("active", isWs);
+      modeWebSpeechBtn.setAttribute("aria-pressed", isWs ? "true" : "false");
+    }
+    if (modeGeminiBtn) {
+      const isGem = activeMode === VOICE_INPUT_MODES.GEMINI_AUDIO;
+      const canEnableGemini = !!state.apiKey && hasMediaRecorder;
+      modeGeminiBtn.classList.toggle("active", isGem);
+      modeGeminiBtn.classList.toggle("locked", !canEnableGemini);
+      modeGeminiBtn.setAttribute("aria-pressed", isGem ? "true" : "false");
+      modeGeminiBtn.title = canEnableGemini
+        ? "切換至 Gemini 原生音訊（捕捉語氣與停頓）"
+        : "需先於「系統設定」配置 Google Gemini API 金鑰方可使用原生音訊";
+    }
+
+    const chromeBanner = document.getElementById("rp-chrome-stt-banner");
+    if (chromeBanner) {
+      chromeBanner.style.display = activeMode === VOICE_INPUT_MODES.GEMINI_AUDIO ? "none" : "flex";
+    }
+
+    const canRecordCurrentMode = activeMode === VOICE_INPUT_MODES.GEMINI_AUDIO
+      ? (!!state.apiKey && hasMediaRecorder)
+      : !!SpeechRecognition;
+
+    micBtn.style.display = (canRecordCurrentMode || (!!state.apiKey && hasMediaRecorder)) ? "inline-flex" : "none";
+
+    if (overrideMessage) {
+      statusText.textContent = overrideMessage;
+      statusText.style.color = overrideColor || "var(--text-muted)";
+      return;
+    }
+
+    if (resolved.fallbackReason) {
+      statusText.textContent = resolved.fallbackReason;
+      statusText.style.color = "var(--accent-amber)";
+      return;
+    }
+
+    if (activeMode === VOICE_INPUT_MODES.GEMINI_AUDIO) {
+      statusText.textContent = "點擊麥克風錄製廣東話原音（最長 60 秒 · 即時評核語氣與同理溫度）";
+      statusText.style.color = "var(--accent-cyan)";
+    } else if (!SpeechRecognition) {
+      statusText.textContent = state.apiKey && hasMediaRecorder
+        ? "此瀏覽器不支援 Web Speech STT；可切換至「Gemini 原生音訊」或使用文字輸入。"
+        : "您的瀏覽器不支援廣東話語音識別，請使用文字輸入。";
+      statusText.style.color = "var(--text-muted)";
+    } else {
+      statusText.textContent = `點擊麥克風即可直接講話 (${state.recognitionLang})`;
+      statusText.style.color = "var(--text-muted)";
+    }
+  };
+
+  if (modeWebSpeechBtn) {
+    modeWebSpeechBtn.addEventListener("click", () => {
+      if (state.isRecording || state.isSubmitting) return;
+      state.voiceInputMode = VOICE_INPUT_MODES.WEB_SPEECH;
+      try { localStorage.setItem("rehab_voice_input_mode", state.voiceInputMode); } catch (e) {}
+      applyModeUI();
+    });
+  }
+
+  if (modeGeminiBtn) {
+    modeGeminiBtn.addEventListener("click", () => {
+      if (state.isRecording || state.isSubmitting) return;
+      if (!state.apiKey) {
+        applyModeUI(
+          "Gemini 原生音訊需要 Google Gemini API 金鑰（可先於「系統設定」配置，目前維持瀏覽器模式）。",
+          "var(--accent-amber)"
+        );
+        return;
+      }
+      if (!hasMediaRecorder) {
+        applyModeUI("此瀏覽器不支援 MediaRecorder 原音錄製。", "var(--accent-amber)");
+        return;
+      }
+      state.voiceInputMode = VOICE_INPUT_MODES.GEMINI_AUDIO;
+      try { localStorage.setItem("rehab_voice_input_mode", state.voiceInputMode); } catch (e) {}
+      applyModeUI();
+    });
+  }
+
+  if (cancelBtn) {
+    cancelBtn.addEventListener("click", () => {
+      cancelGeminiAudioRecording();
+      resetRecordingUI();
+      statusText.textContent = "已取消本次錄音。點擊麥克風可重新錄製。";
+      statusText.style.color = "var(--text-muted)";
+    });
+  }
+
   micBtn.addEventListener("click", () => {
+    if (state.isSubmitting) return;
+
+    if (activeMode === VOICE_INPUT_MODES.GEMINI_AUDIO) {
+      if (state.isRecording) {
+        statusText.textContent = "⏳ 正在處理並送出廣東話原音至 Gemini（分析對白與語氣中）...";
+        statusText.style.color = "var(--accent-cyan)";
+        finishGeminiAudioRecording();
+      } else {
+        resetRecordingUI();
+        if (timerEl) {
+          timerEl.hidden = false;
+          timerEl.textContent = `00:00 / ${formatAudioDuration(MAX_AUDIO_DURATION_MS)}`;
+        }
+        if (cancelBtn) cancelBtn.hidden = false;
+        micBtn.classList.add("recording");
+        if (waveHud) waveHud.classList.add("active");
+        statusText.textContent = "🎙️ 正在錄製廣東話原音（捕捉語氣、停頓與同理溫度）... 再點一次送出";
+        statusText.style.color = "var(--accent-green)";
+
+        startGeminiAudioRecording({
+          onTick: (elapsedMs) => {
+            if (timerEl) {
+              timerEl.textContent = `${formatAudioDuration(elapsedMs)} / ${formatAudioDuration(MAX_AUDIO_DURATION_MS)}`;
+            }
+          },
+          onComplete: async (audioPayload) => {
+            resetRecordingUI();
+            if (typeof onAudioTurnReady === "function") {
+              await onAudioTurnReady(audioPayload);
+              if (!state.isRecording && state.activeView === "roleplay") {
+                applyModeUI();
+              }
+            }
+          },
+          onError: (err) => {
+            resetRecordingUI();
+            statusText.textContent = `⚠️ ${err?.message || "錄音失敗"}`;
+            statusText.style.color = "var(--accent-rose)";
+          }
+        });
+      }
+      return;
+    }
+
+    if (!recognition) {
+      statusText.textContent = state.apiKey && hasMediaRecorder
+        ? "此瀏覽器不支援 Web Speech STT，請點擊上方「Gemini 原生音訊」按鈕錄音。"
+        : "您的瀏覽器不支援廣東話語音識別，請使用文字輸入。";
+      statusText.style.color = "var(--accent-amber)";
+      return;
+    }
+
     if (state.isRecording) {
       state.isRecording = false;
       recognition.stop();
     } else {
       try {
-        finalAccumulated = inputEl.value ? inputEl.value.trim() + " " : "";
+        finalAccumulated = inputEl && inputEl.value ? inputEl.value.trim() + " " : "";
         recognition.lang = state.recognitionLang;
         state.isRecording = true;
         recognition.start();
@@ -533,78 +882,80 @@ export function initVoiceRecognition(inputEl) {
     }
   });
 
-  recognition.onstart = () => {
-    state.isRecording = true;
-    micBtn.classList.add("recording");
-    waveHud.classList.add("active");
-    statusText.textContent = `🎙️ 正在連續錄音中 (${state.recognitionLang})... 請說話，再次點擊麥克風以結束`;
-    statusText.style.color = "var(--accent-green)";
-    startVoiceFFT();
-  };
+  if (recognition) {
+    recognition.onstart = () => {
+      state.isRecording = true;
+      micBtn.classList.add("recording");
+      if (waveHud) waveHud.classList.add("active");
+      statusText.textContent = `🎙️ 正在連續錄音中 (${state.recognitionLang})... 請說話，再次點擊麥克風以結束`;
+      statusText.style.color = "var(--accent-green)";
+      startVoiceFFT();
+    };
 
-  recognition.onend = () => {
-    // 若用戶未主動結束錄音（如僅思考停頓），自動無縫重新啟動錄音
-    if (state.isRecording) {
-      try {
-        recognition.lang = state.recognitionLang;
-        recognition.start();
+    recognition.onend = () => {
+      // 若用戶未主動結束錄音（如僅思考停頓），自動無縫重新啟動錄音
+      if (state.isRecording && activeMode === VOICE_INPUT_MODES.WEB_SPEECH) {
+        try {
+          recognition.lang = state.recognitionLang;
+          recognition.start();
+          return;
+        } catch (e) {
+          // Ignored if already started
+        }
+      }
+      state.isRecording = false;
+      resetRecordingUI();
+      applyModeUI();
+      stopVoiceFFT();
+    };
+
+    recognition.onerror = (e) => {
+      if (e.error === "no-speech") {
+        // 靜音超時不視為致命錯誤，若在錄音狀態則由 onend 自動重啟
         return;
-      } catch (e) {
-        // Ignored if already started
       }
-    }
-    state.isRecording = false;
-    micBtn.classList.remove("recording");
-    waveHud.classList.remove("active");
-    statusText.textContent = `點擊麥克風即可直接講話 (${state.recognitionLang})`;
-    statusText.style.color = "var(--text-muted)";
-    stopVoiceFFT();
-  };
+      console.error("Speech Recognition Error:", e);
+      statusText.textContent = `語音出錯：${e.error === "not-allowed" ? "未授權麥克風" : e.error}`;
+      statusText.style.color = "var(--accent-rose)";
+      state.isRecording = false;
+      resetRecordingUI();
+      stopVoiceFFT();
+    };
 
-  recognition.onerror = (e) => {
-    if (e.error === 'no-speech') {
-      // 靜音超時不視為致命錯誤，若在錄音狀態則由 onend 自動重啟
-      return;
-    }
-    console.error("Speech Recognition Error:", e);
-    statusText.textContent = `語音出錯：${e.error === 'not-allowed' ? '未授權麥克風' : e.error}`;
-    statusText.style.color = "var(--accent-rose)";
-    state.isRecording = false;
-    micBtn.classList.remove("recording");
-    waveHud.classList.remove("active");
-    stopVoiceFFT();
-  };
-
-  recognition.onresult = (event) => {
-    let currentInterim = "";
-    let currentFinal = "";
-    for (let i = event.resultIndex; i < event.results.length; ++i) {
-      const result = event.results[i];
-      if (result.isFinal) {
-        currentFinal += result[0].transcript;
-      } else {
-        currentInterim += result[0].transcript;
+    recognition.onresult = (event) => {
+      let currentInterim = "";
+      let currentFinal = "";
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        const result = event.results[i];
+        if (result.isFinal) {
+          currentFinal += result[0].transcript;
+        } else {
+          currentInterim += result[0].transcript;
+        }
       }
-    }
-    if (currentFinal) {
-      finalAccumulated += currentFinal;
-    }
-    inputEl.value = (finalAccumulated + currentInterim).trim();
+      if (currentFinal) {
+        finalAccumulated += currentFinal;
+      }
+      if (inputEl) {
+        inputEl.value = (finalAccumulated + currentInterim).trim();
+      }
 
-    statusText.textContent = `🎙️ 正在連續錄音中... (已捕捉語句)`;
-    statusText.style.color = "var(--accent-green)";
+      statusText.textContent = `🎙️ 正在連續錄音中... (已捕捉語句)`;
+      statusText.style.color = "var(--accent-green)";
 
-    const speechToText = finalAccumulated + currentInterim;
-    const simplifiedChars = /[这个么们来对说让还为没什从]/;
-    if (simplifiedChars.test(speechToText) && state.recognitionLang !== 'zh-CN') {
-      statusText.textContent = `⚠️ 辨識結果疑似為普通話，建議在設定中切換至 yue-Hant-HK 或使用無痕視窗`;
-      statusText.style.color = "var(--accent-amber)";
-    }
-  };
+      const speechToText = finalAccumulated + currentInterim;
+      const simplifiedChars = /[这个么们来对说让还为没什从]/;
+      if (simplifiedChars.test(speechToText) && state.recognitionLang !== "zh-CN") {
+        statusText.textContent = `⚠️ 辨識結果疑似為普通話，建議切換至 yue-Hant-HK 或「Gemini 原生音訊」`;
+        statusText.style.color = "var(--accent-amber)";
+      }
+    };
+  }
+
+  applyModeUI();
 }
 
-
-export function startVoiceFFT() {
+export function startVoiceFFT(existingStream = null) {
   const canvas = document.getElementById("voice-fft-canvas");
   const staticBars = document.getElementById("rp-static-wave-bars");
   if (!canvas) return;
@@ -617,56 +968,71 @@ export function startVoiceFFT() {
   canvas.style.display = "block";
   if (staticBars) staticBars.style.display = "none";
 
-  navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+  const ownsStream = !existingStream;
+  const streamPromise = existingStream
+    ? Promise.resolve(existingStream)
+    : navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+
+  streamPromise
     .then(stream => {
+      if (!state.isRecording) {
+        if (ownsStream) releaseAudioStream(stream);
+        return;
+      }
+
       state.audioStream = stream;
-      
+      state.fftOwnsStream = ownsStream;
+
       // Initialize AudioContext if not active
       AudioSynth.initContext();
       const ctx = AudioSynth.ctx;
-      
+      if (!ctx || typeof ctx.createMediaStreamSource !== "function") {
+        canvas.style.display = "none";
+        if (staticBars) staticBars.style.display = "flex";
+        return;
+      }
+
       state.audioSource = ctx.createMediaStreamSource(stream);
       state.audioAnalyser = ctx.createAnalyser();
       state.audioAnalyser.fftSize = 256;
-      
+
       state.audioSource.connect(state.audioAnalyser);
-      
+
       const bufferLength = state.audioAnalyser.frequencyBinCount;
       const dataArray = new Uint8Array(bufferLength);
-      
       const canvasCtx = canvas.getContext("2d");
-      
+
       function draw() {
-        if (!state.isRecording) return;
+        if (!state.isRecording || !state.audioAnalyser) return;
         state.fftAnimationId = requestAnimationFrame(draw);
-        
+
         state.audioAnalyser.getByteFrequencyData(dataArray);
-        
+
         const isLightTheme = document.documentElement.getAttribute("data-theme") === "light";
         canvasCtx.fillStyle = isLightTheme ? "rgba(241, 245, 249, 0.7)" : "rgba(10, 12, 18, 0.45)";
         canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
-        
+
         const barWidth = (canvas.width / bufferLength) * 1.5;
         let barHeight;
         let x = 0;
-        
+
         for (let i = 0; i < bufferLength; i++) {
           barHeight = dataArray[i] / 8; // scaled
-          
+
           // Glowing cyan to purple spectrum based on frequency index
           const hue = (i / bufferLength) * 120 + 180;
           canvasCtx.fillStyle = `hsla(${hue}, 100%, 60%, 0.95)`;
-          
+
           canvasCtx.fillRect(x, canvas.height - barHeight, barWidth - 1.5, barHeight);
-          
+
           // Micro top-glow tip
           canvasCtx.fillStyle = "#ffffff";
           canvasCtx.fillRect(x, canvas.height - barHeight - 1, barWidth - 1.5, 1);
-          
+
           x += barWidth;
         }
       }
-      
+
       draw();
     })
     .catch(err => {
@@ -681,19 +1047,20 @@ export function stopVoiceFFT() {
     cancelAnimationFrame(state.fftAnimationId);
     state.fftAnimationId = null;
   }
-  
-  if (state.audioStream) {
-    state.audioStream.getTracks().forEach(track => track.stop());
+
+  if (state.audioStream && state.fftOwnsStream) {
+    releaseAudioStream(state.audioStream);
     state.audioStream = null;
   }
-  
+  state.fftOwnsStream = false;
+
   if (state.audioSource) {
-    state.audioSource.disconnect();
+    try { state.audioSource.disconnect(); } catch (e) {}
     state.audioSource = null;
   }
-  
+
   if (state.audioAnalyser) {
-    state.audioAnalyser.disconnect();
+    try { state.audioAnalyser.disconnect(); } catch (e) {}
     state.audioAnalyser = null;
   }
 

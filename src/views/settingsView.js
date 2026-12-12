@@ -7,6 +7,7 @@ import { state, updateStaticUIStrings, updateApiBadge } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
 import { getCustomCases, persistCustomCases, persistPracticeAttempt, vaultDegradedNotice, downloadVaultBackup, restoreVaultBackup } from "../core/vaultController.js";
 import { extractGroupIdFromJwt, fetchMiniMaxTTSAudio } from "../core/speechEngine.js";
+import { VOICE_INPUT_MODES, normalizeVoiceInputMode } from "../core/multimodalAudio.js";
 import { switchView } from "../core/router.js";
 
 export function bindDailyCapInput(input) {
@@ -175,6 +176,17 @@ export function renderSettings(container) {
           </select>
           <p style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
             📢 系統原生語音使用瀏覽器內建 TTS。若選擇 MiniMax 引擎，當網絡離線或未配置時會自動平滑降級為本原生語音。
+          </p>
+        </div>
+
+        <div class="form-group">
+          <label for="set-voice-input-mode">輔導員語音輸入模式 (Voice Input Mode · Phase 3)</label>
+          <select id="set-voice-input-mode">
+            <option value="${VOICE_INPUT_MODES.WEB_SPEECH}" ${state.voiceInputMode === VOICE_INPUT_MODES.WEB_SPEECH ? 'selected' : ''}>瀏覽器語音識別 (Web Speech STT — 免費／先轉文字再送出)</option>
+            <option value="${VOICE_INPUT_MODES.GEMINI_AUDIO}" ${state.voiceInputMode === VOICE_INPUT_MODES.GEMINI_AUDIO ? 'selected' : ''}>Gemini 原生音訊多模態 (MediaRecorder 原音直傳 · 兼評語氣與同理溫度 ⭐)</option>
+          </select>
+          <p style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
+            🎙️ <b>Gemini 原生音訊模式</b>直接將廣東話原音送往 Gemini 進行「語音理解＋語氣／停頓／同理溫度評核＋案主與督導回應」（單次往返僅計 <b>1 次</b>每日呼叫，<b>不於後端或本地保存任何原始音檔</b>；若遇 Chrome STT 誤判為普通話特別推薦使用，需配置 Gemini API 金鑰）。
           </p>
         </div>
 
@@ -408,6 +420,7 @@ export function renderSettings(container) {
     const femaleTimbre = document.getElementById("set-minimax-female-timbre")?.value || "cantonese_female";
     const voice = document.getElementById("set-voice").value;
     const recLang = document.getElementById("set-rec-lang").value;
+    const voiceInputMode = normalizeVoiceInputMode(document.getElementById("set-voice-input-mode")?.value);
 
     state.userName = userName;
     state.apiKey = key;
@@ -420,6 +433,7 @@ export function renderSettings(container) {
     state.minimaxWorkingConfig = null; // 變更設定後重置端點快取
     state.selectedVoiceName = voice;
     state.recognitionLang = recLang;
+    state.voiceInputMode = voiceInputMode;
 
     safeWriteStorage("rehab_user_name", userName);
     safeWriteStorage("rehab_gemini_api_key", key);
@@ -431,6 +445,7 @@ export function renderSettings(container) {
     safeWriteStorage("rehab_minimax_female_timbre", femaleTimbre);
     safeWriteStorage("rehab_selected_voice", voice);
     safeWriteStorage("rehab_recognition_lang", recLang);
+    safeWriteStorage("rehab_voice_input_mode", voiceInputMode);
 
     updateStaticUIStrings();
     updateApiBadge();

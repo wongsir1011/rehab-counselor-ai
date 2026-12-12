@@ -2,6 +2,7 @@
 import { escHtml } from "./sanitize.js";
 import { state } from "../core/state.js";
 import { hasEvaluation, radarPolygonPoints, PRACTICE_SUPPORT_NOTICE } from "../core/record.js";
+import { formatAudioDuration, sanitizeVocalFeedback } from "../core/multimodalAudio.js";
 
 /**
  * Pure Markdown builder (unit-testable).
@@ -15,12 +16,26 @@ export function buildSessionReportMarkdown(report, sessionData) {
   const hasCoachHints = historyData.some(h => h && typeof h.coachHint === "string" && h.coachHint.trim());
 
   const historyText = historyData.map((h, idx) => {
-    const who = h.role === "user" ? "輔導員" : "案主";
-    const tag = h.scripted ? "［示範劇本］" : "";
-    let line = `${idx + 1}. **${who}${tag}**：${h.text}`;
-    if (h.role !== "user" && typeof h.coachHint === "string" && h.coachHint.trim()) {
+    const isUser = h && h.role === "user";
+    const who = isUser ? "輔導員" : "案主";
+    const scriptedTag = h && h.scripted ? "［示範劇本］" : "";
+    const audioTag = (isUser && h && h.inputMode === "audio")
+      ? `［原音輸入${Number.isFinite(h.audioDurationSec) && h.audioDurationSec > 0 ? " " + formatAudioDuration(h.audioDurationSec * 1000) : ""}］`
+      : "";
+    let line = `${idx + 1}. **${who}${scriptedTag}${audioTag}**：${h.text}`;
+    if (!isUser && typeof h.coachHint === "string" && h.coachHint.trim()) {
       const indentedHint = h.coachHint.trim().replace(/\n/g, "\n   > ");
       line += `\n   > **[AI 臨床督導當時提示]** ${indentedHint}`;
+    }
+    const vf = !isUser ? sanitizeVocalFeedback(h && h.vocalFeedback) : null;
+    if (vf) {
+      const metrics = [
+        vf.tone ? `語氣：${vf.tone}` : "",
+        vf.pace ? `語速停頓：${vf.pace}` : "",
+        vf.empathyWarmth ? `同理溫度：${vf.empathyWarmth}` : ""
+      ].filter(Boolean).join(" ｜ ");
+      const detail = [metrics, vf.observation].filter(Boolean).join(" — ");
+      line += `\n   > **[AI 聲學語氣評核]** ${detail}`;
     }
     return line;
   }).join("\n\n");
@@ -153,14 +168,28 @@ export function buildSessionReportHTML(report, sessionData) {
     const isUser = h && h.role === "user";
     const who = isUser ? "輔導員" : "案主";
     const scriptedTag = h && h.scripted ? `<span class="badge-demo">示範劇本</span>` : "";
-    const hintCell = (!isUser && typeof h?.coachHint === "string" && h.coachHint.trim())
+    const audioTag = (isUser && h && h.inputMode === "audio")
+      ? `<span class="badge-audio">原音${Number.isFinite(h.audioDurationSec) && h.audioDurationSec > 0 ? " " + escHtml(formatAudioDuration(h.audioDurationSec * 1000)) : ""}</span>`
+      : "";
+    const hintText = (!isUser && typeof h?.coachHint === "string" && h.coachHint.trim())
       ? escHtml(h.coachHint.trim()).replace(/\n/g, "<br>")
+      : "";
+    const vf = !isUser ? sanitizeVocalFeedback(h && h.vocalFeedback) : null;
+    const vocalMarkup = vf ? `
+      <div class="vocal-note">
+        <strong>AI 聲學語氣評核：</strong>
+        ${vf.tone ? `語氣：${escHtml(vf.tone)}` : ""}${vf.pace ? ` ｜ 語速停頓：${escHtml(vf.pace)}` : ""}${vf.empathyWarmth ? ` ｜ 同理溫度：${escHtml(vf.empathyWarmth)}` : ""}
+        ${vf.observation ? `<div class="vocal-note-obs">${escHtml(vf.observation)}</div>` : ""}
+      </div>
+    ` : "";
+    const hintCell = (hintText || vocalMarkup)
+      ? `${hintText || `<span class="muted">—</span>`}${vocalMarkup}`
       : `<span class="muted">—</span>`;
     return `
       <tr>
         <td class="col-idx">${idx + 1}</td>
         <td class="col-turn">
-          <div class="speaker ${isUser ? "speaker-user" : "speaker-client"}">${who}${scriptedTag}</div>
+          <div class="speaker ${isUser ? "speaker-user" : "speaker-client"}">${who}${scriptedTag}${audioTag}</div>
           <div>${escHtml(h?.text || "").replace(/\n/g, "<br>")}</div>
         </td>
         <td class="col-hint">${hintCell}</td>
@@ -202,6 +231,9 @@ export function buildSessionReportHTML(report, sessionData) {
     .speaker-user { color: #6d28d9; }
     .speaker-client { color: #0e7490; }
     .badge-demo { display: inline-block; margin-left: 6px; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    .badge-audio { display: inline-block; margin-left: 6px; font-size: 10.5px; padding: 1px 5px; border-radius: 4px; background: #ecfeff; color: #0e7490; border: 1px solid #06b6d4; }
+    .vocal-note { margin-top: 8px; padding: 6px 8px; border-radius: 6px; background: #f5f3ff; border-left: 3px solid #6d28d9; font-size: 11.5px; color: #3b0764; }
+    .vocal-note-obs { margin-top: 3px; color: #1e293b; }
     .muted { color: #94a3b8; }
     .signoff { border: 1.5px dashed #94a3b8; border-radius: 8px; padding: 14px 16px; margin-top: 18px; break-inside: avoid; }
     .signoff-lines { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 28px; font-size: 13px; color: #334155; }
