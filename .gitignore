@@ -17,3 +17,7 @@ __pycache__/
 # Node / Vite 建置產物
 node_modules/
 dist/
+
+# Playwright E2E 暫存輸出
+test-results/
+playwright-report/

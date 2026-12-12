@@ -348,7 +348,8 @@ test("Modular src/ has zero inline onclick handlers and no regressions on P0 sec
   const vercelCfg = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
   assert.equal(vercelCfg.framework, "vite");
   assert.equal(vercelCfg.outputDirectory, "dist");
-  const csp = vercelCfg.headers[0].headers.find(h => h.key === "Content-Security-Policy")?.value || "";
+  const globalHeaders = vercelCfg.headers.find(h => h.source === "/(.*)")?.headers || [];
+  const csp = globalHeaders.find(h => h.key === "Content-Security-Policy")?.value || "";
   assert.match(csp, /script-src 'self'/);
   assert.equal(csp.includes("script-src 'self' 'unsafe-inline'"), false);
 });

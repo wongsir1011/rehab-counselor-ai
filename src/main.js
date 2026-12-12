@@ -22,3 +22,11 @@ document.addEventListener("DOMContentLoaded", () => {
     renderBootFailure(e);
   });
 });
+
+if ("serviceWorker" in navigator && window.location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch((err) => {
+      console.debug("[RehabCounselor] Service Worker 註冊略過：", err);
+    });
+  });
+}

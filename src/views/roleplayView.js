@@ -1,7 +1,7 @@
 // RehabCounselor AI - Live Cantonese Roleplay Room, Supervisor Panel & Session Report
 import { generateClientReply, generateSessionReport, generateSoapSuggestions, getScriptedFlow } from "../services/geminiService.js";
 import { escHtml, formatSessionNotesForDisplay, safeWriteStorage } from "../utils/sanitize.js";
-import { exportSessionReport } from "../utils/exportReport.js";
+import { exportSessionReport, exportSessionReportHTML } from "../utils/exportReport.js";
 import { state } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
 import { hasEvaluation, computeCounselorRecord, practiceSupportNoticeHTML } from "../core/record.js";
@@ -10,6 +10,7 @@ import { checkAndUnlockAchievements } from "../core/achievements.js";
 import { speakCantonese, stopRecording, initVoiceRecognition } from "../core/speechEngine.js";
 import { switchView, discardActiveInterview } from "../core/router.js";
 import { getCaseRiskProfile, detectRiskInText, renderRiskEscalationPanelHTML } from "../core/riskProtocol.js";
+import { extractOfflineIcfClues, appendIcfClueToNotes, formatIcfClueLine, renderIcfClueChipsHTML } from "../core/icfClues.js";
 
 export function renderOfflineScriptUnavailable(selectedCase) {
   state.activeView = "roleplay";
@@ -195,6 +196,13 @@ export function startRoleplaySession(selectedCase) {
           <div id="rp-coach-feedback" role="status" aria-live="polite" style="font-size:0.82rem; color:var(--text-muted); line-height:1.5; background:var(--nested-bg-medium); padding:10px; border-radius:8px; border:1px dashed var(--card-border);">
             尚未有督導分析。開始與案主對話後，督導提示會即時出現在此處，無需點擊。
           </div>
+          <section id="rp-icf-clues-section" class="icf-clues-tray" aria-label="本輪 ICF 臨床線索">
+            <div class="icf-clues-header">
+              <span><i class="fa-solid fa-layer-group" aria-hidden="true"></i> 本輪 ICF 線索（點擊一鍵收錄至 ICF 評估表）</span>
+            </div>
+            <div id="rp-icf-clues-list" class="icf-clues-list"></div>
+            <div id="rp-icf-clues-status" role="status" aria-live="polite" class="icf-clues-status"></div>
+          </section>
           ${practiceSupportNoticeHTML("margin:0;")}
         </div>
 
@@ -323,6 +331,7 @@ export function startRoleplaySession(selectedCase) {
   // 的開場設定，其後回合才是即時生成，故不標示。
   const initBubble = renderChatBubble("ai", selectedCase.initial_dialogue, { scripted: !state.apiKey });
   speakCantonese(selectedCase.initial_dialogue, initBubble);
+  renderLiveIcfClues(extractOfflineIcfClues(selectedCase, selectedCase.initial_dialogue, 0));
 
   // Auto focus input console for rapid dictation or typing
   const textInput = document.getElementById("rp-text-input");
@@ -562,7 +571,7 @@ export async function submitMessageToAI(text) {
     // 3. Call Gemini / Mock reply
     // Prepare conversation history context for API (excluding the latest user turn)
     const historyContext = sessionRef.history.slice(0, -1);
-    const { reply, coachHint, scripted } = await generateClientReply(
+    const { reply, coachHint, scripted, icfClues } = await generateClientReply(
       state.apiKey,
       state.selectedModel,
       state.activeCase,
@@ -608,6 +617,9 @@ export async function submitMessageToAI(text) {
       coachFeedback.style.color = "var(--text-main)";
       setCoachPanelVisible(true);
     }
+
+    // 7. Update Live In-Room ICF Clues Tray (Part B / Closes D12)
+    renderLiveIcfClues(icfClues);
 
   } catch (error) {
     if (typingEl) typingEl.remove();
@@ -967,6 +979,7 @@ export function renderSessionCompletedWithoutEvaluation(container, persisted) {
 
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <button class="btn btn-cyan" id="rp-noeval-export-btn"><i class="fa-solid fa-download"></i> 匯出面談日誌</button>
+        <button class="btn" id="rp-noeval-export-html-btn" style="background:var(--surface-subtle); border:1px solid var(--border-default); color:var(--text-bright);"><i class="fa-solid fa-print"></i> 列印友善報告 (HTML/PDF)</button>
         <button class="btn" id="rp-noeval-settings-btn" style="background:var(--nested-bg-medium); border:1px solid var(--card-border); color:var(--text-bright);"><i class="fa-solid fa-gear"></i> 前往設定頁配置金鑰</button>
         <button class="btn" id="rp-noeval-back-btn" style="background:var(--nested-bg-medium); border:1px solid var(--card-border); color:var(--text-bright);">返回個案實戰</button>
       </div>
@@ -977,6 +990,8 @@ export function renderSessionCompletedWithoutEvaluation(container, persisted) {
 
   const exportBtn = document.getElementById("rp-noeval-export-btn");
   if (exportBtn) exportBtn.addEventListener("click", () => { AudioSynth.playClick(); exportSessionReport(null); });
+  const exportHtmlBtn = document.getElementById("rp-noeval-export-html-btn");
+  if (exportHtmlBtn) exportHtmlBtn.addEventListener("click", () => { AudioSynth.playClick(); exportSessionReportHTML(null); });
   const settingsBtn = document.getElementById("rp-noeval-settings-btn");
   if (settingsBtn) settingsBtn.addEventListener("click", () => {
     AudioSynth.playClick();
@@ -1100,8 +1115,9 @@ export function renderSessionReport(container, report, persisted) {
           <pre style="font-family:inherit; font-size:0.75rem; color:var(--text-muted); white-space:pre-wrap; max-height:100px; overflow-y:auto;">${escHtml(formatSessionNotesForDisplay(state.activeSession.notes, "（同工本次面談未有撰寫日誌記錄）"))}</pre>
         </div>
 
-        <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:auto;">
+        <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:auto; flex-wrap:wrap;">
           <button class="btn btn-cyan" id="rp-report-export-btn"><i class="fa-solid fa-download"></i> 匯出面談日誌</button>
+          <button class="btn" id="rp-report-export-html-btn"><i class="fa-solid fa-print"></i> 列印友善報告 (HTML/PDF)</button>
           <button class="btn" id="rp-report-back-btn">返回個案實戰</button>
         </div>
       </div>
@@ -1112,6 +1128,10 @@ export function renderSessionReport(container, report, persisted) {
   bindVaultRetryWrite();
 
   document.getElementById("rp-report-export-btn").addEventListener("click", () => exportSessionReport(report));
+  document.getElementById("rp-report-export-html-btn").addEventListener("click", () => {
+    AudioSynth.playClick();
+    exportSessionReportHTML(report);
+  });
 
   document.getElementById("rp-report-back-btn").addEventListener("click", () => {
     switchView("arena");
@@ -1324,5 +1344,53 @@ export function initSoapAssistantDrawer() {
     setTimeout(() => {
       adoptSoapBtn.innerHTML = originalAdoptText;
     }, 2000);
+  });
+}
+
+/**
+ * Part B (Closes D12): Render turn-level ICF clue chips inside the interview room
+ * so counselors can capture revealed biopsychosocial clues into ICF notes with 1 click.
+ */
+export function renderLiveIcfClues(clues) {
+  const listEl = document.getElementById("rp-icf-clues-list");
+  if (!listEl || !state.activeSession) return;
+
+  const notesBox = document.getElementById("rp-notes-box");
+  const noteIcf = document.getElementById("note-tab-icf");
+  if (notesBox && noteIcf && noteIcf.classList.contains("active")) {
+    state.activeSession.notes.icf = notesBox.value;
+  }
+
+  listEl.innerHTML = renderIcfClueChipsHTML(clues, state.activeSession.notes.icf);
+  const statusEl = document.getElementById("rp-icf-clues-status");
+
+  listEl.querySelectorAll(".icf-clue-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (!state.activeSession) return;
+      if (notesBox && noteIcf && noteIcf.classList.contains("active")) {
+        state.activeSession.notes.icf = notesBox.value;
+      }
+      const clue = {
+        domain: chip.getAttribute("data-domain"),
+        text: chip.getAttribute("data-clue-text")
+      };
+      const res = appendIcfClueToNotes(state.activeSession.notes.icf, clue);
+      if (res.added) {
+        state.activeSession.notes.icf = res.text;
+        if (notesBox && noteIcf && noteIcf.classList.contains("active")) {
+          notesBox.value = res.text;
+        }
+        AudioSynth.playClick();
+      }
+
+      chip.classList.add("captured");
+      chip.setAttribute("aria-pressed", "true");
+      chip.disabled = true;
+      const icon = chip.querySelector("i");
+      if (icon) icon.className = "fa-solid fa-check";
+      if (statusEl) {
+        statusEl.textContent = `已收錄至 ICF 臨床評估表：${formatIcfClueLine(clue)}`;
+      }
+    });
   });
 }

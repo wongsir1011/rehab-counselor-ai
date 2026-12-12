@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="RehabCounselor AI">
+  <defs>
+    <linearGradient id="rc-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f19"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="rc-accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#rc-bg)"/>
+  <circle cx="256" cy="256" r="172" fill="none" stroke="url(#rc-accent)" stroke-width="24"/>
+  <path d="M256 154c-38 0-68 29-68 66 0 49 68 112 68 112s68-63 68-112c0-37-30-66-68-66z" fill="url(#rc-accent)"/>
+  <circle cx="256" cy="218" r="22" fill="#f8fafc"/>
+  <path d="M172 356c26-22 54-32 84-32s58 10 84 32" fill="none" stroke="#38bdf8" stroke-width="20" stroke-linecap="round"/>
+</svg>

@@ -27,19 +27,23 @@ It still deliberately **omits motivational quotes** — interface garnish is not
 ## Key Files
 | File | Role |
 | :--- | :--- |
-| `index.html` | App shell, CDN links, DOM mount points; boots `./src/main.js` and `./index.css` |
-| `index.css` | Design system, themes, animations (~90KB) |
+| `index.html` | App shell, PWA manifest/icon links, system-fallback fonts, DOM mount points; boots `./src/main.js` and `./index.css` |
+| `index.css` | Locally bundles `@fortawesome/fontawesome-free`, Glassmorphism design system, dark/light tokens (~163KB built CSS w/ FA) |
+| `public/*` | `manifest.json`, `icon.svg`, and offline-shell Service Worker `sw.js` |
+| `LICENSE` | MIT License |
+| `e2e/app.spec.mjs` | Playwright real-browser E2E suite (6 tests incl. true offline reload & DB v2 persistence) |
 | `src/main.js` | Thin entrypoint wiring the 6 views into `router.js` and booting `initApp()` |
-| `src/core/*` | Reactive state, pure record & practice derivation (`record.js`), router, vault controller, accessibility runtime (`a11y.js`), clinical risk protocol (`riskProtocol.js`), speech engine, audio synth, achievements |
+| `src/core/*` | Reactive state, pure record & practice derivation (`record.js`), router, vault controller, accessibility runtime (`a11y.js`), clinical risk protocol (`riskProtocol.js`), live ICF clue engine (`icfClues.js`), speech engine, audio synth, achievements |
 | `src/views/*` | 8 view modules (`dashboardView`, `theoryView`, `arenaView`, `roleplayView`, `icfAssessmentView`, `coLearningView`, `analyticsView`, `settingsView`) |
 | `src/services/geminiService.js` | AI gateway; Honest Simulation & risk prompts, `responseSchema` parsing, daily usage cap |
 | `src/data/mockData.js` | Thin JSON data loader importing `src/content/*.json` |
 | `src/content/*.json` | Editable teaching material (`cases.json` incl. 2 HK risk cases, `theory.json` with MI stage labels, `coLearning.json`, `meta.json`) |
 | `src/utils/db.js` | `RehabCounselorDB` (`DB_VERSION = 2`) — IndexedDB vault (`sessions`, `custom_cases`, `practice_attempts`, `app_meta`), migration, atomic JSON backup/restore v2.2.0 |
 | `src/utils/sanitize.js` | Shared XSS escaping, case/session/report/practice-attempt allow-list sanitizers, safe localStorage helpers |
-| `src/utils/exportReport.js` | Markdown supervision report exporter embedding turn-by-turn `coachHint` |
-| `vercel.json` | Vite deployment config & strict HTTP security headers (CSP `script-src 'self'`, `connect-src` allow-list) |
-| `tests/*.test.mjs` | Zero-dependency Node unit, security & DAG architecture tests (`npm test`) |
+| `src/utils/exportReport.js` | Markdown & standalone print-ready A4 HTML/PDF supervision report exporters embedding SVG radar, dual notes & turn-by-turn `coachHint` |
+| `vercel.json` | Vite deployment config, strict HTTP security headers (CSP `script-src 'self'`, `worker-src 'self'`), and `no-cache` for `/sw.js` |
+| `tests/*.test.mjs` | Zero-dependency Node unit, security, PWA, Part B & DAG tests (`npm test`, 51 tests) |
+| `playwright.config.mjs` | Playwright headless Chromium config for `npm run test:e2e` |
 | `vite.config.js` / `package.json` | Lightweight Vite bundler & npm scripts (`dev`, `build`, `test`, `check`) |
 | `check_syntax.py` | Project's own syntax gate — run via `npm run check` |
 
@@ -65,9 +69,9 @@ Local dev server (Vite HMR):
 npm run dev
 ```
 
-Full verification gate (syntax + asset resolution + 39 unit/security/DAG/PRD-v4/design-system tests + production build):
+Full verification gate (syntax + asset resolution + 51 unit/security/DAG/PWA/Part-B tests + production build + 6 browser E2E tests):
 ```bash
-npm run check && npm run build
+npm run check && npm run build && npm run test:e2e
 ```
 
 ## Git & deployment workflow

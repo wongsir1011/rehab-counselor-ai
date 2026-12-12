@@ -1,3 +1,5 @@
+@import "@fortawesome/fontawesome-free/css/all.min.css";
+
 /* RehabCounselor AI - Premium Glassmorphism CSS Design System */
 
 :root {
@@ -4519,6 +4521,75 @@ body {
 [data-theme="light"] .risk-hotline-chip {
   color: #881337;
   background: rgba(255, 255, 255, 0.85);
+}
+
+/* Part B: In-Room Live ICF Clues One-Click Capture Tray (Closes D12) */
+.icf-clues-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+.icf-clues-header {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--accent-cyan);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.icf-clues-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.icf-clues-empty {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.icf-clue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--nested-bg-light);
+  border: 1px solid var(--border-default);
+  border-left: 3px solid var(--clue-color, var(--accent-cyan));
+  color: var(--text-bright);
+  font-family: inherit;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-smooth);
+}
+.icf-clue-chip:hover:not(:disabled) {
+  border-color: var(--accent-cyan);
+  transform: translateY(-1px);
+}
+.icf-clue-chip.captured,
+.icf-clue-chip:disabled {
+  opacity: 0.68;
+  cursor: default;
+  border-left-color: var(--accent-green);
+}
+.icf-clue-domain {
+  font-weight: 800;
+  font-size: 0.66rem;
+  color: var(--clue-color, var(--accent-cyan));
+  white-space: nowrap;
+}
+.icf-clue-text {
+  color: var(--text-main);
+}
+.icf-clues-status {
+  font-size: 0.7rem;
+  color: var(--accent-green);
+  min-height: 1em;
 }
 
 @media (prefers-reduced-motion: reduce) {

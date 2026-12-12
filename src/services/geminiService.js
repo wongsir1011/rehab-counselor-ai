@@ -1,5 +1,6 @@
 // RehabCounselor AI - Gemini API Client-Side Service (REST Direct Integration)
 import { sanitizeAvatar, sanitizeReport } from "../utils/sanitize.js";
+import { sanitizeIcfClues, extractOfflineIcfClues } from "../core/icfClues.js";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
@@ -363,7 +364,8 @@ export async function generateClientReply(apiKey, model, caseDetails, history, u
     return {
       reply: script[step].ai_reply,
       coachHint: script[step].coach_hint,
-      scripted: true
+      scripted: true,
+      icfClues: extractOfflineIcfClues(caseDetails, script[step].ai_reply, step + 1)
     };
   }
 
@@ -374,10 +376,31 @@ export async function generateClientReply(apiKey, model, caseDetails, history, u
     type: "OBJECT",
     properties: {
       reply: { type: "STRING" },
-      coachHint: { type: "STRING" }
+      coachHint: { type: "STRING" },
+      icfClues: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: {
+            domain: {
+              type: "STRING",
+              enum: [
+                "health_condition",
+                "body_functions",
+                "activities",
+                "participation",
+                "environmental_factors",
+                "personal_factors"
+              ]
+            },
+            text: { type: "STRING" }
+          },
+          required: ["domain", "text"]
+        }
+      }
     },
     required: ["reply", "coachHint"],
-    propertyOrdering: ["reply", "coachHint"]
+    propertyOrdering: ["reply", "coachHint", "icfClues"]
   };
 
   const systemInstruction = `
@@ -425,6 +448,7 @@ export async function generateClientReply(apiKey, model, caseDetails, history, u
 4. 給出下一句對話的「實戰建議回應方向」或引導提問，並標明這屬於 ACT 還是 MI 的哪一個維度；若案主在剛才回應中披露自殺意念、自傷、家暴／虐待或急性精神症狀，**必須把即時安全評估、通報督導及轉介資源列為第一優先建議**，暫緩就業推進。
 5. 保持精簡，總字數控制在 150 字以內，使用小標題或列點方式，使其在側欄易於閱讀。
 6. 【"coachHint" 欄位的嚴格限制】：此欄位是寫給輔導員看的督導分析，絕對不可使用案主的口吻或人稱，也不可重複案主的對白。
+7. 【即時 ICF 線索抽取】→ 輸出至 JSON 陣列欄位 "icfClues"：從案主剛才於 "reply" 明確透露的陳述中，抽取 1–3 項可紀錄的 ICF 評估線索（每項包含 domain：health_condition / body_functions / activities / participation / environmental_factors / personal_factors 及精簡繁中摘要 text；若本輪無新增明確線索可回傳 []）。
 `;
 
   const prompt = `輔導員剛才對你說了這句話：
@@ -445,7 +469,7 @@ export async function generateClientReply(apiKey, model, caseDetails, history, u
       throw new Error(`AI 回應結構不完整，缺少或空白欄位：${missing}。原始回應內容：\n${rawText}`);
     }
 
-    return { reply, coachHint };
+    return { reply, coachHint, icfClues: sanitizeIcfClues(parsed.icfClues) };
   } catch (error) {
     console.error("Gemini API Error:", error);
     throw error;

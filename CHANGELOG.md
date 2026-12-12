@@ -4,6 +4,42 @@
 
 ---
 
+## [v20261205_v35_part_b_clinical_tools] - 2026-12-08（香港時間）
+
+### 🧩 Part B 臨床功能升級：面談室即時 ICF 線索一鍵收錄 ＋ 督導專用列印友善 HTML/PDF 審閱報告
+
+在零後端與嚴格 CSP 架構下交付兩項高價值臨床實務工具，並關閉長期記錄之 D12 落差（面談室與 ICF 全人評估脫節）：
+
+*   **面談室即時 ICF 臨床線索一鍵收錄（`src/core/icfClues.js`、關閉 D12）**
+    *   擴充 `geminiService.js` 單次往返 `responseSchema`，於線上模式額外回傳經白名單驗證的 `icfClues`（六大 ICF 維度＋精簡摘要）；離線示範模式則由 `extractOfflineIcfClues()` 嚴格自個案既有 `icf_factors` 決定性抽取當輪相關線索，不憑空造假。
+    *   於 `roleplayView.js` AI 督導卡與 `index.css` 加入「本輪 ICF 線索」膠囊托盤（`#rp-icf-clues-section`），點擊即可格式化（`- [維度] 內容`）且防重複寫入 `state.activeSession.notes.icf`，同步透過 `role="status"` 無障礙播報。
+*   **督導專用列印友善獨立 HTML/PDF 審閱報告（`src/utils/exportReport.js`）**
+    *   新增純函式 `buildSessionReportHTML()` 與匯出器 `exportSessionReportHTML()`，產出零 `<script>`、全面 `escHtml()` 逸出、內建 A4 `@media print` 排版規則之單檔 HTML 督導報告：涵蓋案主／輔導員中繼資料、嵌入式 SVG 五維雷達圖（離線無評估場次不畫 0 分多邊形）、SOAP + ICF 雙筆記並排、逐回合對話與 AI 臨床督導當時提示對照表、以及真人臨床督導審閱簽署欄。
+    *   於報告頁（`#rp-report-export-html-btn`）、離線完成頁（`#rp-noeval-export-html-btn`）與學習歷程詳情彈窗（`#popup-export-html-btn`）全面加上 **「列印友善報告 (HTML/PDF)」** 按鈕。
+*   **自動化測試與 E2E 擴充**
+    *   新增 `tests/part_b_clinical_tools.test.mjs`（6 項單元與 XSS 逃逸測試），並於 `e2e/app.spec.mjs` 測試 4 補上實機點擊 ICF 線索收錄與三頁簽持久化／HTML 匯出按鈕驗證。
+    *   **驗證狀態**：`npm run check`（**51/51** Node 測試＋DAG 無循環檢查）、`npm run build` 與 `npm run test:e2e`（實機 Chrome **6/6** E2E）全數通過。
+
+---
+
+## [v20261205_v34_part_a_pwa_e2e_license] - 2026-12-05（香港時間）
+
+### 🛡️ Part A 工程收官：真離線 PWA、本地化圖示、MIT 授權與 Playwright 實機 E2E 護城河
+
+補齊工程體檢報告之基建與離線缺口，使「Offline-Capable Local-First」成為可在瀏覽器實機斷網重整的真實承諾，並將無頭瀏覽器 E2E 測試接入 CI 閘口。
+
+*   **真正斷網離線 PWA 與本地化圖示**
+    *   引入 `@fortawesome/fontawesome-free`，於 `index.css` 匯入並由 Vite 自動將 `.woff2` 圖示字型雜湊打包至 `dist/assets/`；移除 `index.html` 外部 `cdnjs.cloudflare.com` CDN 依賴，使所有介面圖示可 100% 離線渲染。
+    *   新增 `public/manifest.json`、`public/icon.svg` 與 `public/sw.js`（同源靜態殼層 Cache-First + HTML 導覽 Network-First 回退快取；嚴格跳過非 `GET` 與跨網域 Gemini／MiniMax API 請求），並於 `src/main.js` 註冊 Service Worker。
+    *   收緊 `vercel.json` 安全標頭：CSP 移除 `cdnjs.cloudflare.com` 網域並新增 `worker-src 'self'`；為 `/sw.js` 設定 `Cache-Control: no-cache, no-store, must-revalidate`。
+*   **Playwright 實機瀏覽器 E2E 測試套件（6 項實測全數通過）**
+    *   新增 `playwright.config.mjs`、`e2e/app.spec.mjs` 與 `.github/workflows/project-checks.yml` 整合：實機 Chrome 實測開機與本地字型／Service Worker 啟用、Skip-link 鍵盤焦點與淺色主題對比度、純鍵盤 ICF 沙盒、高風險演練面板與督導提示跨 Analytics 持久化、IndexedDB v2 `practice_attempts` 跨重整持久化，以及 `context.setOffline(true)` 斷網重整零錯誤。
+*   **MIT 授權與 PWA 靜態測試守衛**
+    *   新增根目錄 `LICENSE`（MIT License）與 `tests/part_a_pwa_and_packaging.test.mjs`（6 項守衛），並更新過時的 `README.md` 與 SSOT 文件。
+*   **驗證狀態**：`npm run check`（45/45 項測試通過）、`npm run build`（Vite 產出含本地 `.woff2`、`sw.js`、`manifest.json`）與 `npm run test:e2e`（實機 Chrome **6/6** 通過，31.6s）全數綠燈。
+
+---
+
 ## [v20261205_v33_gemini_35_models] - 2026-12-05（香港時間）
 
 ### 🤖 熱修：遷移停用之 Gemini 2.5 模型至 Gemini 3.5 / 3.8 / 4 現役系列
