@@ -2,7 +2,7 @@
 import { MOCK_CASES } from "../data/mockData.js";
 import { normalizeGeminiModel } from "../services/geminiService.js";
 import { RehabCounselorDB, classifyVaultError } from "../utils/db.js";
-import { sanitizeUserName, sanitizePracticeAttempt, safeWriteStorage } from "../utils/sanitize.js";
+import { sanitizeUserName, sanitizePracticeAttempt, safeWriteStorage, normalizeKeyStorageMode } from "../utils/sanitize.js";
 import { encryptBackupJSON, decryptBackupJSON, isEncryptedVaultEnvelope } from "../utils/vaultCrypto.js";
 import { state, BUILTIN_CASE_IDS, normalizeTheoryProgress, updateStaticUIStrings, updateApiBadge } from "./state.js";
 import { AudioSynth } from "./audioSynth.js";
@@ -271,6 +271,7 @@ export function refreshStateFromLocalStorage() {
     }
   }
   state.selectedModel = normalizeGeminiModel(localStorage.getItem("rehab_selected_model"));
+  state.keyStorageMode = normalizeKeyStorageMode(localStorage.getItem("rehab_key_storage_mode"));
   state.ttsEngine = localStorage.getItem("rehab_tts_engine") || "system";
   state.selectedVoiceName = localStorage.getItem("rehab_selected_voice") || "";
   state.recognitionLang = localStorage.getItem("rehab_recognition_lang") || state.recognitionLang;

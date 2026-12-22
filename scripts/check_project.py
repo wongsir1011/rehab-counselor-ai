@@ -42,8 +42,8 @@ def main():
     assets.feed((ROOT / "index.html").read_text())
     pending = [p for value in assets.paths if (p := resolve_local(ROOT, value)) is not None]
     visited = set()
-    # Static imports used by the current vanilla ESM project; not a general JS parser.
-    imports = re.compile(r"^\s*import\s+(?:[^;]*?\s+from\s+)?[\"']([^\"']+)[\"']", re.MULTILINE)
+    # Static and dynamic ESM imports used by the vanilla ESM project; not a general JS parser.
+    imports = re.compile(r"(?:^\s*import\s+(?:[^;]*?\s+from\s+)?|\bimport\s*\(\s*)[\"']([^\"']+)[\"']", re.MULTILINE)
     while pending:
         path = pending.pop()
         if path in visited:

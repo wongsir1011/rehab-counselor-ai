@@ -175,26 +175,29 @@ test.describe("RehabCounselor AI E2E Verification", () => {
     await expect(page.locator("#toggle-mi-review-mode-btn")).toBeVisible();
   });
 
-  test("6. True Offline PWA: reloads cleanly with network disabled after SW caches shell", async ({ page, context }) => {
+  test("6. True Offline PWA: reloads & loads unvisited lazy route cleanly with network disabled after first-visit SW precache", async ({ page, context }) => {
     await page.goto("/");
     await page.waitForFunction(async () => {
       if (!("serviceWorker" in navigator)) return false;
       const reg = await navigator.serviceWorker.ready;
-      return !!reg.active;
+      return !!reg.active && !!navigator.serviceWorker.controller;
     });
-    // Ensure a controlled reload once so SW handles navigation & asset caching
-    await page.reload();
     await expect(page.locator("#view-title")).toBeVisible();
 
     const offlineErrors = [];
     page.on("pageerror", (err) => offlineErrors.push(err.message));
 
+    // Go completely offline on first visit without ever opening Theory online
     await context.setOffline(true);
     await page.reload();
 
     await expect(page.locator("#view-title")).toBeVisible();
     await expect(page.locator("#content-view-mount")).not.toBeEmpty();
     await expect(page.locator(".nav-item")).toHaveCount(6);
+
+    // Navigate to lazy-loaded Theory route while offline -> served directly from SW precache
+    await page.locator('.nav-item[data-target="theory"]').click();
+    await expect(page.locator("#tab-btn-icf")).toBeVisible({ timeout: 5000 });
     expect(offlineErrors).toEqual([]);
 
     await context.setOffline(false);
@@ -567,6 +570,51 @@ test.describe("RehabCounselor AI E2E Verification", () => {
     });
     expect(mobileLayout.sideTop).toBeGreaterThanOrEqual(mobileLayout.dlgBottom - 2);
     expect(mobileLayout.scrollWidth).toBeLessThanOrEqual(mobileLayout.innerWidth + 1);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test("11. Step 2 Shared-Device sessionStorage API Key Mode & 1-Click Key Wipe", async ({ page }) => {
+    const pageErrors = [];
+    page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await page.goto("/");
+    await page.locator('.nav-item[data-target="settings"]').click();
+    await expect(page.locator("#set-key-storage-mode")).toBeVisible();
+
+    await page.locator("#set-api-key").fill("AIzaSharedDeviceSessionKey");
+    await page.locator("#set-key-storage-mode").selectOption("session");
+
+    page.once("dialog", async (dialog) => {
+      await dialog.accept();
+    });
+    await page.locator('#settings-form button[type="submit"]').click();
+
+    await expect(page.locator("#api-status-badge")).toContainText("AI 在線模式");
+    const storageCheck = await page.evaluate(() => ({
+      localKey: localStorage.getItem("rehab_gemini_api_key"),
+      sessionKey: sessionStorage.getItem("rehab_gemini_api_key"),
+      mode: localStorage.getItem("rehab_key_storage_mode")
+    }));
+    expect(storageCheck.localKey).toBeNull();
+    expect(storageCheck.sessionKey).toBe("AIzaSharedDeviceSessionKey");
+    expect(storageCheck.mode).toBe("session");
+
+    // Survives reload within the same tab, then 1-click wipe clears both storage tiers
+    await page.reload();
+    await expect(page.locator("#api-status-badge")).toContainText("AI 在線模式");
+    await page.locator('.nav-item[data-target="settings"]').click();
+    await expect(page.locator("#set-key-storage-mode")).toHaveValue("session");
+
+    await page.locator("#btn-clear-api-keys").click();
+    await expect(page.locator("#clear-keys-status")).toContainText("已徹底清除");
+    await expect(page.locator("#api-status-badge")).toContainText("離線體驗模式");
+
+    const afterClear = await page.evaluate(() => ({
+      localKey: localStorage.getItem("rehab_gemini_api_key"),
+      sessionKey: sessionStorage.getItem("rehab_gemini_api_key")
+    }));
+    expect(afterClear.localKey).toBeNull();
+    expect(afterClear.sessionKey).toBeNull();
     expect(pageErrors).toEqual([]);
   });
 });

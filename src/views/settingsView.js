@@ -2,7 +2,17 @@
 import { MOCK_CASES } from "../data/mockData.js";
 import { GEMINI_MODELS, getDailyUsage, setDailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP } from "../services/geminiService.js";
 import { RehabCounselorDB } from "../utils/db.js";
-import { escHtml, sanitizeImportedCase, sanitizeUserName, safeWriteStorage, safeRemoveStorage } from "../utils/sanitize.js";
+import {
+  escHtml,
+  sanitizeImportedCase,
+  sanitizeUserName,
+  safeWriteStorage,
+  safeRemoveStorage,
+  KEY_STORAGE_MODES,
+  normalizeKeyStorageMode,
+  writeSecretStorage,
+  clearAllSecretStorage
+} from "../utils/sanitize.js";
 import { state, updateStaticUIStrings, updateApiBadge } from "../core/state.js";
 import { AudioSynth } from "../core/audioSynth.js";
 import { enhanceModalDialog } from "../core/a11y.js";
@@ -78,8 +88,24 @@ export function renderSettings(container) {
           <label>Google Gemini API 金鑰 (API Key)</label>
           <input type="password" id="set-api-key" value="${escHtml(state.apiKey)}" placeholder="輸入 AI 在線模式的金鑰 (AI-ZASy...)" />
           <p style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
-            🔑 金鑰直接存放於你本地瀏覽器的安全 localStorage 中，純前端直連 Google Gemini REST 端點，保障機構數據安全。如無金鑰，系統將以預設的高質量 Mock 數據運行離線體驗模式。
+            🔑 金鑰只存放於你本地瀏覽器（可切換為「共用電腦分頁暫存」），純前端直連 Google Gemini REST 端點，保障機構數據安全。如無金鑰，系統將以預設的高質量示範劇本運行離線體驗模式。
           </p>
+
+          <div style="margin-top:10px; padding:10px 12px; border-radius:8px; background:var(--nested-bg-light); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
+            <label for="set-key-storage-mode" style="font-size:0.78rem; font-weight:700; color:var(--text-bright);">
+              <i class="fa-solid fa-shield-halved" style="color:var(--accent-cyan);" aria-hidden="true"></i> 金鑰儲存安全模式（共用電腦／個人裝置）
+            </label>
+            <select id="set-key-storage-mode">
+              <option value="${KEY_STORAGE_MODES.LOCAL}" ${state.keyStorageMode === KEY_STORAGE_MODES.LOCAL ? 'selected' : ''}>個人專用裝置：長期保存於本機瀏覽器 (localStorage)</option>
+              <option value="${KEY_STORAGE_MODES.SESSION}" ${state.keyStorageMode === KEY_STORAGE_MODES.SESSION ? 'selected' : ''}>機構共用電腦／平板推薦 ⭐：僅本次分頁暫存，關閉分頁即自動清除 (sessionStorage)</option>
+            </select>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <button type="button" id="btn-clear-api-keys" class="btn" style="padding:5px 12px; font-size:0.75rem; background:rgba(244,63,94,0.1); border:1px solid rgba(244,63,94,0.4); color:var(--accent-rose);">
+                <i class="fa-solid fa-eraser" aria-hidden="true"></i> 一鍵清除本機所有 API 金鑰
+              </button>
+              <span id="clear-keys-status" role="status" aria-live="polite" style="font-size:0.74rem; color:var(--accent-green);"></span>
+            </div>
+          </div>
 
           <!-- Milestone 9 / PRD「Usage Guardrail」：緊鄰金鑰欄位顯示今日用量與剩餘額度。
                目的不是省成本，而是讓用自費金鑰的同工心裡有數，
@@ -411,6 +437,28 @@ export function renderSettings(container) {
     });
   }
 
+  // Shared-Device 1-Click API Key Wipe (Gemini + MiniMax from both sessionStorage and localStorage)
+  const clearKeysBtn = document.getElementById("btn-clear-api-keys");
+  if (clearKeysBtn) {
+    clearKeysBtn.addEventListener("click", () => {
+      AudioSynth.playClick();
+      clearAllSecretStorage();
+      state.apiKey = "";
+      state.minimaxApiKey = "";
+      state.minimaxGroupId = "";
+      state.minimaxWorkingConfig = null;
+      const apiInput = document.getElementById("set-api-key");
+      const mmKeyInput = document.getElementById("set-minimax-api-key");
+      const mmGidInput = document.getElementById("set-minimax-group-id");
+      if (apiInput) apiInput.value = "";
+      if (mmKeyInput) mmKeyInput.value = "";
+      if (mmGidInput) mmGidInput.value = "";
+      updateApiBadge();
+      const statusEl = document.getElementById("clear-keys-status");
+      if (statusEl) statusEl.textContent = "✅ 已徹底清除本機及目前分頁內的所有 API 金鑰。";
+    });
+  }
+
   // Attach Settings Submit
   const form = document.getElementById("settings-form");
   form.addEventListener("submit", (e) => {
@@ -418,6 +466,7 @@ export function renderSettings(container) {
     
     const userName = sanitizeUserName(document.getElementById("set-user-name").value);
     const key = document.getElementById("set-api-key").value.trim();
+    const keyStorageMode = normalizeKeyStorageMode(document.getElementById("set-key-storage-mode")?.value);
     const model = document.getElementById("set-model").value;
     const ttsEngine = document.getElementById("set-tts-engine").value;
     const minimaxKey = document.getElementById("set-minimax-api-key")?.value.trim() || "";
@@ -430,6 +479,7 @@ export function renderSettings(container) {
 
     state.userName = userName;
     state.apiKey = key;
+    state.keyStorageMode = keyStorageMode;
     state.selectedModel = model;
     state.ttsEngine = ttsEngine;
     state.minimaxApiKey = minimaxKey;
@@ -442,11 +492,12 @@ export function renderSettings(container) {
     state.voiceInputMode = voiceInputMode;
 
     safeWriteStorage("rehab_user_name", userName);
-    safeWriteStorage("rehab_gemini_api_key", key);
+    safeWriteStorage("rehab_key_storage_mode", keyStorageMode);
+    writeSecretStorage("rehab_gemini_api_key", key, keyStorageMode);
     safeWriteStorage("rehab_selected_model", model);
     safeWriteStorage("rehab_tts_engine", ttsEngine);
-    safeWriteStorage("rehab_minimax_api_key", minimaxKey);
-    safeWriteStorage("rehab_minimax_group_id", minimaxGroup);
+    writeSecretStorage("rehab_minimax_api_key", minimaxKey, keyStorageMode);
+    writeSecretStorage("rehab_minimax_group_id", minimaxGroup, keyStorageMode);
     safeWriteStorage("rehab_minimax_male_timbre", maleTimbre);
     safeWriteStorage("rehab_minimax_female_timbre", femaleTimbre);
     safeWriteStorage("rehab_selected_voice", voice);

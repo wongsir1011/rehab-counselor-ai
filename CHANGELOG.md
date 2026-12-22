@@ -4,6 +4,29 @@
 
 ---
 
+## [v20261222_v40_step2_keys_pwa_splitting] - 2026-12-22（香港時間）
+### 🎯 里程碑背景
+完成審計升級路線圖 **第 2 步：基礎體質與共用設備安全包**，涵蓋機構共用電腦 API 金鑰分頁暫存保護、Vite 建置期 PWA 資產預快取與自動版本輪替，以及非首屏路由動態 `import()` 拆包。
+
+### 🚀 重大安全與效能升級
+- **共用設備 `sessionStorage` 金鑰模式與一鍵清除（`sanitize.js`、`state.js`、`db.js`、`vaultController.js`、`settingsView.js`）**：
+  - `sanitize.js` 新增 `KEY_STORAGE_MODES`、`readSecretStorage()`、`writeSecretStorage()`（切換 `session` 模式時主動清空 `localStorage` 殘留金鑰，互斥隔離）與 `clearAllSecretStorage()`。
+  - 設定頁新增 `#set-key-storage-mode`（個人裝置 `localStorage`／機構共用電腦 `sessionStorage` 關閉分頁即自動清除）與「一鍵清除本機所有 API 金鑰」按鈕（`#btn-clear-api-keys`，零 `alert()` 即時無障礙狀態回饋）。
+  - `EXPORTABLE_SETTINGS` 納入 `rehab_key_storage_mode` 偏好設定，仍嚴格排除所有金鑰與 Group ID。
+- **建置期 PWA 預快取注入、自動清舊快取與 HSTS（`vite.config.js`、`public/sw.js`、`vercel.json`）**：
+  - `vite.config.js` 新增零依賴外掛 `pwaOfflinePrecachePlugin()` 與純函式 `buildSwWithPrecacheManifest()`，建置結束後自動掃描 `dist/` 雜湊 JS／CSS／WOFF2／SVG／JSON 清單並以 SHA-256 計算 `v2-<10hex>` 快取版本寫入 `dist/sw.js`，部署新版即自動於 `activate` 淘汰舊快取。
+  - `public/sw.js` 改用逐項容錯預快取、`ignoreVary: true` 比對與同步呼叫 `event.waitUntil()`，確保首次訪客毋須先行在線重整，斷網後即可重載並離線載入未曾開啟的懶加載頁面。
+  - `vercel.json` 補齊全域 `Strict-Transport-Security`（HSTS）標頭。
+- **路由級動態 `import()` 拆包（`src/main.js`、`src/core/router.js`、`scripts/check_project.py`、`tests/record_and_architecture.test.mjs`）**：
+  - 保留首屏 `dashboardView` 同步載入，將 `theory`、`arena`、`co-learning`、`analytics`、`settings` 5 個視圖改為動態 `import()` 按需載入並於首次解析後快取於記憶體，配合 `activeNavSeq` 防止快速切頁競態。
+  - 首屏主套件由 `508.26 kB`（gzip `153.34 kB`）降至 **`292.77 kB`**（gzip `97.18 kB`，降幅 **42.4%**），徹底消除 Vite `> 500 kB` 警告；同時更新 `check_project.py` 與 DAG 測試正則支援靜態與動態 `import()` 依賴檢查。
+
+### ✅ 驗證結果
+- **自動化單元與依賴測試**：新增 `tests/step2_keys_pwa_splitting.test.mjs`（4 項測試），`npm run check` 全數 **75/75** 通過（29 支 JS、33 項靜態／動態資產依賴解析、0 循環匯入）。
+- **Vite 建置與真實瀏覽器 E2E**：`npm run build` 產生 6 支 JS chunk（最大 `292.77 kB`，`436ms`）；Playwright Chromium **11/11** E2E 實測全數通過（`30.5s`，含首度訪客斷網離線載入未造訪之懶加載 `theory` 頁面及共用設備 `sessionStorage` 金鑰保護／一鍵清除驗證）。
+
+---
+
 ## [v20261213_v39_audit_p1_p2_hardening] - 2026-12-13（香港時間）
 ### 🎯 里程碑背景
 執行全平台系統深度檢測並針對發掘的 **P1（安全／數據準確性／可靠性）與 P2（介面與狀態一致性）**問題進行立即止血與加固。

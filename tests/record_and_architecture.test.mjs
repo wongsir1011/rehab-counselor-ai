@@ -139,7 +139,7 @@ test("All src/ ES modules form a strict DAG with zero circular imports", () => {
   }
 
   const files = walk(srcRoot);
-  const impRe = /import\s+(?:[^;]*?\s+from\s+)?["']([^"']+)["']/g;
+  const impRe = /(?:import\s+(?:[^;]*?\s+from\s+)?|\bimport\s*\(\s*)["']([^"']+)["']/g;
   const graph = new Map();
 
   for (const file of files) {

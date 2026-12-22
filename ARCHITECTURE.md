@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-13 HKT (UTC+8) — 完成全系統審計 **P1/P2 立即止血包**（v39）：修正縱向趨勢圖時間反轉與 SVG `escHtml()` 逸出、Gemini `extractGeminiResponseText()` 思考區塊與安全過濾攔截、Pre-abort 額度保護、`<case_profile>` 提示邊界隔離、IndexedDB `LS_PRACTICE` 遷移與主題／語音模式備份、MiniMax TTS 競態與 Blob URL 清理、側欄導覽同步、`onvoiceschanged` 局部更新與 ICF 空因子防呆；全站維持 27 支無循環 live JS 模組，通過 71 項單元測試與 10 項真實 Chromium Playwright E2E 測試。
+> **Last Reconciled**: 2026-12-22 HKT (UTC+8) — 完成 **第 2 步：基礎體質與共用設備安全包**（v40）：實作共用設備 `sessionStorage` 金鑰暫存與一鍵清除、Vite 建置期 `pwaOfflinePrecachePlugin` 自動注入雜湊資產預快取與 `v2-<hash>` 快取輪替、HSTS 安全標頭，以及 5 個非首屏視圖動態 `import()` 路由拆包（首屏主 JS 由 `508.26 kB` 降至 `292.77 kB`，零 `> 500 kB` 警告）；全站維持 27 支無循環 live JS 模組，通過 75 項單元測試與 11 項真實 Chromium Playwright E2E 測試。
 
 ---
 
@@ -34,7 +34,7 @@ graph TD
 | `index.css` | Locally imports `@fortawesome/fontawesome-free/css/all.min.css` (woff2 webfonts bundled offline by Vite), Glassmorphism design system, dark/light semantic tokens, accessibility & reduced-motion styles. |
 | `public/manifest.json` / `public/sw.js` / `public/icon.svg` | Offline-First PWA Web App Manifest, Service Worker (Network-First navigations + Cache-First same-origin static assets; never caches POST or cross-origin AI requests), and vector app emblem. |
 | `LICENSE` | MIT License at repository root. |
-| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (10 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + coachHint + Part B ICF capture, DB v2 cross-reload persistence, true `setOffline(true)` PWA reload, Gemini native multimodal audio turn, Phase 3 Item 4 Branch & Retry, Item 5 Web Crypto `.enc.json` export/restore, and Item 6 workshop tools + tablet/mobile layouts). |
+| `playwright.config.mjs` / `e2e/app.spec.mjs` | Real-browser Chromium Playwright E2E suite (11 tests covering local FontAwesome, Light Theme contrast, keyboard-only ICF sandbox, high-risk roleplay + coachHint + Part B ICF capture, DB v2 cross-reload persistence, true first-visit `setOffline(true)` PWA + lazy-route reload, Gemini native multimodal audio turn, Phase 3 Branch & Retry, Web Crypto `.enc.json` export/restore, workshop tools + tablet/mobile layouts, and shared-device `sessionStorage` key safety + 1-click wipe). |
 | `vite.config.js` / `package.json` | Lightweight Vite static bundler (`dist/` output, content-hashed assets, zero runtime framework dependencies). |
 | `src/main.js` | Thin entrypoint registering all 6 view renderers into `router.js` and booting `initApp()`. |
 | `src/core/state.js` | Central reactive `state` store, `BUILTIN_CASE_IDS`, `normalizeTheoryProgress()`, `t()`, and static chrome helpers. |
