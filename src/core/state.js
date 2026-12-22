@@ -1,13 +1,21 @@
 // RehabCounselor AI - Central Reactive Store & Static Chrome Helpers
 import { MOCK_CASES, TRANSLATIONS } from "../data/mockData.js";
 import { normalizeGeminiModel } from "../services/geminiService.js";
-import { sanitizeUserName, sanitizeTheoryProgress, safeReadStorageJSON, safeWriteStorage } from "../utils/sanitize.js";
+import {
+  sanitizeUserName,
+  sanitizeTheoryProgress,
+  safeReadStorageJSON,
+  safeWriteStorage,
+  normalizeKeyStorageMode,
+  readSecretStorage
+} from "../utils/sanitize.js";
 import { normalizeVoiceInputMode } from "./multimodalAudio.js";
 
 export const state = {
   activeView: "dashboard",
   theme: localStorage.getItem("rehab_theme") === "light" ? "light" : "dark",
-  apiKey: localStorage.getItem("rehab_gemini_api_key") || "",
+  keyStorageMode: normalizeKeyStorageMode(localStorage.getItem("rehab_key_storage_mode")),
+  apiKey: readSecretStorage("rehab_gemini_api_key"),
   selectedModel: normalizeGeminiModel(localStorage.getItem("rehab_selected_model")),
   userName: sanitizeUserName(localStorage.getItem("rehab_user_name") || ""),
   // ADR-0005：自定義個案改由 IndexedDB 保險箱提供，於 hydrateVault() 於開機時非同步注入。
@@ -36,8 +44,8 @@ export const state = {
   voices: [],
   selectedVoiceName: localStorage.getItem("rehab_selected_voice") || "",
   ttsEngine: localStorage.getItem("rehab_tts_engine") || "system", // "system", "minimax-global", "minimax-cn"
-  minimaxApiKey: localStorage.getItem("rehab_minimax_api_key") || "",
-  minimaxGroupId: localStorage.getItem("rehab_minimax_group_id") || "",
+  minimaxApiKey: readSecretStorage("rehab_minimax_api_key"),
+  minimaxGroupId: readSecretStorage("rehab_minimax_group_id"),
   minimaxMaleTimbre: localStorage.getItem("rehab_minimax_male_timbre") || "cantonese_male",
   minimaxFemaleTimbre: localStorage.getItem("rehab_minimax_female_timbre") || "cantonese_female",
   activeAudioElement: null,

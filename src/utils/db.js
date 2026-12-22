@@ -23,6 +23,7 @@ const BACKUP_VERSION = "2.2.0";
 //    備份檔會被下載、轉寄、上傳雲端，絕不可挾帶 API 金鑰（PRD 資料私隱約束）。
 const EXPORTABLE_SETTINGS = [
   "rehab_theme",
+  "rehab_key_storage_mode",
   "rehab_selected_model",
   "rehab_tts_engine",
   "rehab_selected_voice",

@@ -31,8 +31,8 @@ It still deliberately **omits motivational quotes** — interface garnish is not
 | `index.css` | Locally bundles `@fortawesome/fontawesome-free`, Glassmorphism design system, dark/light tokens (~163KB built CSS w/ FA) |
 | `public/*` | `manifest.json`, `icon.svg`, and offline-shell Service Worker `sw.js` |
 | `LICENSE` | MIT License |
-| `e2e/app.spec.mjs` | Playwright real-browser E2E suite (10 tests incl. true offline reload, DB v2 persistence, Gemini audio, Branch & Retry, `.enc.json` crypto backup & workshop/tablet layouts) |
-| `src/main.js` | Thin entrypoint wiring the 6 views into `router.js` and booting `initApp()` |
+| `e2e/app.spec.mjs` | Playwright real-browser E2E suite (11 tests incl. first-visit offline lazy-route reload, DB v2 persistence, Gemini audio, Branch & Retry, `.enc.json` crypto backup, workshop/tablet layouts & shared-device `sessionStorage` keys) |
+| `src/main.js` | Thin entrypoint keeping `dashboard` eager and lazy-loading the other 5 views via dynamic `import()` into `router.js`, then booting `initApp()` |
 | `src/core/*` | Reactive state, pure record & practice derivation (`record.js`), router, vault controller, accessibility runtime (`a11y.js`), clinical risk protocol (`riskProtocol.js`), live ICF clue engine (`icfClues.js`), multimodal audio core (`multimodalAudio.js`), branch retry core (`branchRetry.js`), workshop facilitator core (`classroomTools.js`), speech engine, audio synth, achievements |
 | `src/views/*` | 8 view modules (`dashboardView`, `theoryView`, `arenaView`, `roleplayView`, `icfAssessmentView`, `coLearningView`, `analyticsView`, `settingsView`) |
 | `src/services/geminiService.js` | AI gateway; Honest Simulation & risk prompts, `responseSchema` parsing, daily usage cap |
@@ -43,7 +43,7 @@ It still deliberately **omits motivational quotes** — interface garnish is not
 | `src/utils/sanitize.js` | Shared XSS escaping, case/session/report/practice-attempt allow-list sanitizers, safe localStorage helpers |
 | `src/utils/exportReport.js` | Markdown & standalone print-ready A4 HTML/PDF supervision report exporters embedding SVG radar, dual notes & turn-by-turn `coachHint` |
 | `vercel.json` | Vite deployment config, strict HTTP security headers (CSP `script-src 'self'`, `worker-src 'self'`), and `no-cache` for `/sw.js` |
-| `tests/*.test.mjs` | Zero-dependency Node unit, security, PWA, Part B, Phase 3 & P1/P2 audit DAG tests (`npm test`, 71 tests) |
+| `tests/*.test.mjs` | Zero-dependency Node unit, security, PWA, Part B, Phase 3, P1/P2 audit & Step 2 DAG tests (`npm test`, 75 tests) |
 | `playwright.config.mjs` | Playwright headless Chromium config for `npm run test:e2e` |
 | `vite.config.js` / `package.json` | Lightweight Vite bundler & npm scripts (`dev`, `build`, `test`, `check`) |
 | `check_syntax.py` | Project's own syntax gate — run via `npm run check` |
@@ -70,7 +70,7 @@ Local dev server (Vite HMR):
 npm run dev
 ```
 
-Full verification gate (syntax + asset resolution + 71 unit/security/DAG/PWA/Part-B/Phase-3 tests + production build + 10 browser E2E tests):
+Full verification gate (syntax + asset resolution + 75 unit/security/DAG/PWA/Part-B/Phase-3/Step-2 tests + production build + 11 browser E2E tests):
 ```bash
 npm run check && npm run build && npm run test:e2e
 ```

@@ -10,6 +10,7 @@ import { reconcileAchievementsOnce } from "./achievements.js";
 import { initSpeechEngine, stopRecording } from "./speechEngine.js";
 
 const registeredViews = {};
+let activeNavSeq = 0;
 
 export function registerViews(viewMap) {
   Object.assign(registeredViews, viewMap);
@@ -463,51 +464,74 @@ export function switchView(viewName, opts = {}) {
   AudioSynth.playClick();
   window.scrollTo({ top: 0, left: 0, behavior: "auto" });
 
-  // Milestone 8 補完：任一 render 函式拋錯時，此前 innerHTML 從未被賦值，
-  // 於是**標題換了、內容還是上一頁** —— 實測出現過「標題：學習分析與歷程」
-  // 配設定頁畫面，比空白更容易讓同工誤判（ARCHITECTURE §7 D33）。
-  try {
-  switch(viewName) {
-    case "dashboard":
-      title.textContent = t("dashboard_welcome");
-      subtitle.textContent = t("dashboard_subtitle");
-      registeredViews["dashboard"](mount);
-      break;
-    case "theory":
-      title.textContent = "理論自學中心 (Theory Hub)";
-      subtitle.textContent = "深入掌握 ACT、MI 及 ICF 核心框架，結合香港職業復康實務範例。";
-      registeredViews["theory"](mount);
-      break;
-    case "arena":
-      title.textContent = "本地化模擬個案實戰 Arena";
-      subtitle.textContent = "選擇經典個案，或以 AI 生成專屬的香港職業復康模擬情境。";
-      registeredViews["arena"](mount);
-      break;
-    case "co-learning":
-      title.textContent = "小組協同研討室 (Co-Learning Studio)";
-      subtitle.textContent = "與同工一同剖析個案，就關鍵對話轉折進行討論與抉擇。";
-      registeredViews["co-learning"](mount);
-      break;
-    case "analytics":
-      title.textContent = "學習分析與歷程 (Analytics)";
-      subtitle.textContent = "追蹤你的自學進度，以及在模擬輔導中所展現的能力雷達圖。";
-      registeredViews["analytics"](mount);
-      break;
-    case "settings":
-      title.textContent = "系統與語音設定 (Settings)";
-      subtitle.textContent = "配置 Gemini API 金鑰、微調廣東話語音輸出，實現最佳體驗。";
-      registeredViews["settings"](mount);
-      break;
-  }
-  } catch (err) {
-    console.error(`[RehabCounselor] 「${viewName}」渲染失敗：`, err);
-    renderViewFailure(mount, viewName, err);
+  const VIEW_HEADERS = {
+    dashboard: () => [t("dashboard_welcome"), t("dashboard_subtitle")],
+    theory: () => [
+      "理論自學中心 (Theory Hub)",
+      "深入掌握 ACT、MI 及 ICF 核心框架，結合香港職業復康實務範例。"
+    ],
+    arena: () => [
+      "本地化模擬個案實戰 Arena",
+      "選擇經典個案，或以 AI 生成專屬的香港職業復康模擬情境。"
+    ],
+    "co-learning": () => [
+      "小組協同研討室 (Co-Learning Studio)",
+      "與同工一同剖析個案，就關鍵對話轉折進行討論與抉擇。"
+    ],
+    analytics: () => [
+      "學習分析與歷程 (Analytics)",
+      "追蹤你的自學進度，以及在模擬輔導中所展現的能力雷達圖。"
+    ],
+    settings: () => [
+      "系統與語音設定 (Settings)",
+      "配置 Gemini API 金鑰、微調廣東話語音輸出，實現最佳體驗。"
+    ]
+  };
+
+  if (VIEW_HEADERS[viewName]) {
+    const [hTitle, hSub] = VIEW_HEADERS[viewName]();
+    title.textContent = hTitle;
+    subtitle.textContent = hSub;
   }
 
-  // Milestone 8：降級狀態的常駐橫幅置於內容區最上方。
-  // 放在這裡（而非各個 render 函式內）確保任何一頁都看得到，
-  // 而不是只有走到設定頁的同工才知道保險箱出了什麼事。
-  renderVaultDegradedBanner();
+  const navSeq = ++activeNavSeq;
+  const viewEntry = registeredViews[viewName];
+
+  const runRenderSync = (renderFn) => {
+    // Milestone 8 補完：任一 render 函式拋錯時，此前 innerHTML 從未被賦值，
+    // 於是**標題換了、內容還是上一頁** —— 實測出現過「標題：學習分析與歷程」
+    // 配設定頁畫面，比空白更容易讓同工誤判（ARCHITECTURE §7 D33）。
+    try {
+      renderFn(mount);
+    } catch (err) {
+      console.error(`[RehabCounselor] 「${viewName}」渲染失敗：`, err);
+      renderViewFailure(mount, viewName, err);
+    }
+    // Milestone 8：降級狀態的常駐橫幅置於內容區最上方。
+    renderVaultDegradedBanner();
+  };
+
+  if (typeof viewEntry === "function") {
+    runRenderSync(viewEntry);
+  } else if (viewEntry && typeof viewEntry.load === "function") {
+    viewEntry.load()
+      .then((renderFn) => {
+        if (typeof renderFn !== "function") {
+          throw new Error(`模組「${viewName}」未匯出有效渲染函式。`);
+        }
+        registeredViews[viewName] = renderFn;
+        if (navSeq !== activeNavSeq || state.activeView !== viewName) return;
+        runRenderSync(renderFn);
+      })
+      .catch((err) => {
+        if (navSeq !== activeNavSeq || state.activeView !== viewName) return;
+        console.error(`[RehabCounselor] 「${viewName}」模組載入失敗：`, err);
+        renderViewFailure(mount, viewName, err);
+        renderVaultDegradedBanner();
+      });
+  } else {
+    renderVaultDegradedBanner();
+  }
 
   return true;
 }

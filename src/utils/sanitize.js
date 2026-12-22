@@ -321,6 +321,84 @@ export function safeRemoveStorage(key) {
   }
 }
 
+export const KEY_STORAGE_MODES = Object.freeze({
+  LOCAL: "local",
+  SESSION: "session"
+});
+
+export const SECRET_STORAGE_KEYS = Object.freeze([
+  "rehab_gemini_api_key",
+  "rehab_minimax_api_key",
+  "rehab_minimax_group_id"
+]);
+
+export function normalizeKeyStorageMode(raw) {
+  return raw === KEY_STORAGE_MODES.SESSION ? KEY_STORAGE_MODES.SESSION : KEY_STORAGE_MODES.LOCAL;
+}
+
+/**
+ * Read sensitive API credentials (checks sessionStorage first, then localStorage).
+ */
+export function readSecretStorage(key) {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const sessVal = sessionStorage.getItem(key);
+      if (typeof sessVal === "string" && sessVal.length > 0) return sessVal;
+    }
+  } catch (e) {}
+  try {
+    if (typeof localStorage !== "undefined") {
+      const localVal = localStorage.getItem(key);
+      if (typeof localVal === "string" && localVal.length > 0) return localVal;
+    }
+  } catch (e) {}
+  return "";
+}
+
+/**
+ * Write sensitive API credentials exclusively to the selected storage tier,
+ * actively purging the other tier so switching to shared-device mode never leaves stale keys in localStorage.
+ */
+export function writeSecretStorage(key, value, mode = KEY_STORAGE_MODES.LOCAL) {
+  const cleanMode = normalizeKeyStorageMode(mode);
+  const str = String(value == null ? "" : value);
+  if (cleanMode === KEY_STORAGE_MODES.SESSION) {
+    safeRemoveStorage(key);
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        if (str) sessionStorage.setItem(key, str);
+        else sessionStorage.removeItem(key);
+        return true;
+      }
+    } catch (e) {
+      console.warn(`[Storage] sessionStorage 寫入 ${key} 失敗：`, e);
+      return false;
+    }
+    return false;
+  }
+
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(key);
+    }
+  } catch (e) {}
+  return str ? safeWriteStorage(key, str) : safeRemoveStorage(key);
+}
+
+/**
+ * Immediately purge all API keys & account IDs from both sessionStorage and localStorage.
+ */
+export function clearAllSecretStorage() {
+  for (const key of SECRET_STORAGE_KEYS) {
+    safeRemoveStorage(key);
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.removeItem(key);
+      }
+    } catch (e) {}
+  }
+}
+
 /**
  * Normalize/sanitize theory progress flags from storage or backup payloads.
  */

@@ -1,19 +1,14 @@
-// RehabCounselor AI - Vite ESM Application Entrypoint
+// RehabCounselor AI - Vite ESM Application Entrypoint (Route-Level Code-Splitting)
 import { registerViews, initApp, renderBootFailure } from "./core/router.js";
 import { renderDashboard } from "./views/dashboardView.js";
-import { renderTheoryHub } from "./views/theoryView.js";
-import { renderCaseArena } from "./views/arenaView.js";
-import { renderCoLearning } from "./views/coLearningView.js";
-import { renderAnalytics } from "./views/analyticsView.js";
-import { renderSettings } from "./views/settingsView.js";
 
 registerViews({
   dashboard: renderDashboard,
-  theory: renderTheoryHub,
-  arena: renderCaseArena,
-  "co-learning": renderCoLearning,
-  analytics: renderAnalytics,
-  settings: renderSettings
+  theory: { load: () => import("./views/theoryView.js").then((m) => m.renderTheoryHub) },
+  arena: { load: () => import("./views/arenaView.js").then((m) => m.renderCaseArena) },
+  "co-learning": { load: () => import("./views/coLearningView.js").then((m) => m.renderCoLearning) },
+  analytics: { load: () => import("./views/analyticsView.js").then((m) => m.renderAnalytics) },
+  settings: { load: () => import("./views/settingsView.js").then((m) => m.renderSettings) }
 });
 
 document.addEventListener("DOMContentLoaded", () => {
