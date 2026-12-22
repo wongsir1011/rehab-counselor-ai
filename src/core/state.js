@@ -1,12 +1,12 @@
 // RehabCounselor AI - Central Reactive Store & Static Chrome Helpers
 import { MOCK_CASES, TRANSLATIONS } from "../data/mockData.js";
 import { normalizeGeminiModel } from "../services/geminiService.js";
-import { sanitizeUserName, safeReadStorageJSON, safeWriteStorage } from "../utils/sanitize.js";
+import { sanitizeUserName, sanitizeTheoryProgress, safeReadStorageJSON, safeWriteStorage } from "../utils/sanitize.js";
 import { normalizeVoiceInputMode } from "./multimodalAudio.js";
 
 export const state = {
   activeView: "dashboard",
-  theme: "dark",
+  theme: localStorage.getItem("rehab_theme") === "light" ? "light" : "dark",
   apiKey: localStorage.getItem("rehab_gemini_api_key") || "",
   selectedModel: normalizeGeminiModel(localStorage.getItem("rehab_selected_model")),
   userName: sanitizeUserName(localStorage.getItem("rehab_user_name") || ""),
@@ -41,7 +41,6 @@ export const state = {
   minimaxMaleTimbre: localStorage.getItem("rehab_minimax_male_timbre") || "cantonese_male",
   minimaxFemaleTimbre: localStorage.getItem("rehab_minimax_female_timbre") || "cantonese_female",
   activeAudioElement: null,
-  quoteIntervalId: null,     // 追蹤激勵金句定時器
   mysteryTimeoutId: null,    // 追蹤盲盒轉場定時器
   generatorIntervalId: null, // 追蹤個案合成進度定時器（切換視圖時清除）
   coHideAnswers: true,       // Phase 3 Item 6：小組研討室預設先隱藏參考方向，由帶領者一鍵揭曉
@@ -105,19 +104,7 @@ export const state = {
  * 由基因碼匯入、保險箱備份還原與渲染層共用同一套安全防線（SSOT / ADR-0010）。
  */
 export function normalizeTheoryProgress(raw) {
-  // ⚠️ 模組與步驟清單刻意放在函式**內部**：state 物件的初始化會呼叫本函式，
-  //    而 state 在檔案中的位置早於此處。函式宣告會 hoist，`const` 不會 ——
-  //    放在外層會踩到 TDZ，整個模組載入即失敗（建置時實際發生過）。
-  const modules = ["act", "mi", "icf"];
-  const steps = ["info", "flashcards", "test"];
-  const src = (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
-  const out = {};
-  for (const m of modules) {
-    const mod = (src[m] && typeof src[m] === "object") ? src[m] : {};
-    out[m] = {};
-    for (const step of steps) out[m][step] = !!mod[step];
-  }
-  return out;
+  return sanitizeTheoryProgress(raw);
 }
 
 // Web Audio API Synth Sound System
@@ -146,15 +133,15 @@ export function updateStaticUIStrings() {
     let iconClass = "";
     if (target === "dashboard") iconClass = "fa-gauge-high";
     else if (target === "theory") iconClass = "fa-book-open";
-    else if (target === "arena") iconClass = "fa-user-ninja";
+    else if (target === "arena") iconClass = "fa-user-doctor";
     else if (target === "co-learning") iconClass = "fa-people-group";
     else if (target === "analytics") iconClass = "fa-chart-line";
-    item.innerHTML = `<i class="fa-solid ${iconClass}"></i> ${t(target)}`;
+    item.innerHTML = `<i class="fa-solid ${iconClass}" aria-hidden="true"></i> ${t(target)}`;
   });
   
   const settingsItem = document.querySelector(".nav-footer .nav-item[data-target='settings']");
   if (settingsItem) {
-    settingsItem.innerHTML = `<i class="fa-solid fa-sliders"></i> ${t("settings")}`;
+    settingsItem.innerHTML = `<i class="fa-solid fa-sliders" aria-hidden="true"></i> ${t("settings")}`;
   }
 
   const logoTextPara = document.querySelector(".logo-text p");

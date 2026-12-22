@@ -140,7 +140,7 @@ export function renderDashboard(container) {
               中風小巴司機面對轉行，情緒焦慮並伴隨嚴重的自我殘廢化認知。適合演練 MI 矛盾處理與 ACT 價值澄清。
             </p>
             <button class="btn btn-primary shimmer-btn" id="dash-start-case-btn" data-case="case_01" style="width:100%; justify-content:center;">
-              <i class="fa-solid fa-user-ninja"></i> 立即進入實戰艙
+              <i class="fa-solid fa-user-doctor"></i> 立即進入實戰艙
             </button>
           </div>
         </div>

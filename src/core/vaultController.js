@@ -6,6 +6,7 @@ import { sanitizeUserName, sanitizePracticeAttempt, safeWriteStorage } from "../
 import { encryptBackupJSON, decryptBackupJSON, isEncryptedVaultEnvelope } from "../utils/vaultCrypto.js";
 import { state, BUILTIN_CASE_IDS, normalizeTheoryProgress, updateStaticUIStrings, updateApiBadge } from "./state.js";
 import { AudioSynth } from "./audioSynth.js";
+import { normalizeVoiceInputMode } from "./multimodalAudio.js";
 
 export function getCustomCases() {
   return state.cases.filter(c => c && !BUILTIN_CASE_IDS.has(c.id));
@@ -259,10 +260,21 @@ export function refreshStateFromLocalStorage() {
 
   // Milestone 12 / D22：單一語言（香港繁體中文 zh-HK），還原舊備份時不切回未翻譯語系
   state.locale = "zh-HK";
+  state.theme = localStorage.getItem("rehab_theme") === "light" ? "light" : "dark";
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.setAttribute("data-theme", state.theme);
+    const themeBtn = document.getElementById("theme-toggle-btn");
+    if (themeBtn) {
+      themeBtn.innerHTML = state.theme === "dark"
+        ? '<i class="fa-solid fa-moon" aria-hidden="true"></i>'
+        : '<i class="fa-solid fa-sun" aria-hidden="true"></i>';
+    }
+  }
   state.selectedModel = normalizeGeminiModel(localStorage.getItem("rehab_selected_model"));
   state.ttsEngine = localStorage.getItem("rehab_tts_engine") || "system";
   state.selectedVoiceName = localStorage.getItem("rehab_selected_voice") || "";
   state.recognitionLang = localStorage.getItem("rehab_recognition_lang") || state.recognitionLang;
+  state.voiceInputMode = normalizeVoiceInputMode(localStorage.getItem("rehab_voice_input_mode"));
   state.isSpeechMuted = localStorage.getItem("rehab_speech_muted") === "true";
   state.soundEnabled = localStorage.getItem("rehab_sound_enabled") !== "false";
   state.minimaxMaleTimbre = localStorage.getItem("rehab_minimax_male_timbre") || "cantonese_male";

@@ -739,26 +739,19 @@ export async function submitMessageToAI(text) {
   // 1. Render user speech bubble
   renderChatBubble("user", text);
 
-  // Add to session history
-  sessionRef.history.push({ role: "user", text: text });
-
   // 注入已產生的即時干預指令 (Phase 13 督導對弈)
   // D15：先保留副本。清空發生在 API 呼叫之前，若該回合失敗而不還原，
   // 同工的干預指令會在重試時靜默消失（M5 引入的回歸）。
+  // 歷史紀錄僅保留乾淨對話於 text，並將督導注入指令存於獨立 promptModifiers 欄位。
   const queuedModifiers = (sessionRef.promptModifiers || []).slice();
   let apiUserText = text;
-  if (sessionRef.promptModifiers && sessionRef.promptModifiers.length > 0) {
-    const modifiersText = sessionRef.promptModifiers.join("\n");
-    apiUserText = `${text}\n\n${modifiersText}`;
-    
-    // 將干預指令安全寫入會話歷史，讓導出的報告能保留完整的督導干預審計軌跡，但 UI 仍只呈現乾淨的對話
-    const lastHistoryItem = sessionRef.history[sessionRef.history.length - 1];
-    if (lastHistoryItem) {
-      lastHistoryItem.text = apiUserText;
-    }
-    
+  const userHistoryEntry = { role: "user", text: text };
+  if (queuedModifiers.length > 0) {
+    apiUserText = `${text}\n\n${queuedModifiers.join("\n")}`;
+    userHistoryEntry.promptModifiers = queuedModifiers;
     sessionRef.promptModifiers = [];
   }
+  sessionRef.history.push(userHistoryEntry);
 
   // 2. Render typing indicator
   const { chatFeed, activeAvatar, typingEl } = beginTypingFeedback();
@@ -895,14 +888,17 @@ export async function submitAudioMessageToAI({ base64, mimeType, durationMs }) {
       if (txtEl) txtEl.textContent = transcript;
     }
 
-    // 寫入持久結構（只存轉錄與評核結構，絕不存 base64 原始音訊）
-    const persistedUserText = modifiersText ? `${transcript}\n\n${modifiersText}` : transcript;
-    sessionRef.history.push({
+    // 寫入持久結構（只存轉錄與評核結構，絕不存 base64 原始音訊；內部注入指令另存於 promptModifiers）
+    const audioHistoryEntry = {
       role: "user",
-      text: persistedUserText,
+      text: transcript,
       inputMode: "audio",
       audioDurationSec: durationSec
-    });
+    };
+    if (queuedModifiers.length > 0) {
+      audioHistoryEntry.promptModifiers = queuedModifiers;
+    }
+    sessionRef.history.push(audioHistoryEntry);
 
     const modelEntry = { role: "model", text: reply, coachHint };
     if (vocalFeedback) modelEntry.vocalFeedback = vocalFeedback;

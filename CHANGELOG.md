@@ -4,6 +4,31 @@
 
 ---
 
+## [v20261213_v39_audit_p1_p2_hardening] - 2026-12-13（香港時間）
+### 🎯 里程碑背景
+執行全平台系統深度檢測並針對發掘的 **P1（安全／數據準確性／可靠性）與 P2（介面與狀態一致性）**問題進行立即止血與加固。
+
+### 🔧 修復項目（P1 + P2）
+- **分析趨勢圖安全與時間軸修正（`src/views/analyticsView.js`）**：
+  - 修正 `generateLongitudinalChartHTML()` 未反轉 `state.historySessions`（由新到舊）導致趨勢曲線左右顛倒的問題，改為 `.slice().reverse()`（左舊右新）；並對 SVG `<text>` X 軸標籤強制套用 `escHtml()` 防止惡意個案名稱注入。
+- **Gemini 閘道與安全防線強化（`src/services/geminiService.js`）**：
+  - 新增 `extractGeminiResponseText()` 過濾思考型模型（`thought: true`）分塊，避免解析 JSON 失敗；明確捕捉 `promptFeedback.blockReason` 與 `finishReason`（`SAFETY`/`MAX_TOKENS`）並回報臨床友善錯誤碼（`SAFETY_BLOCKED`／`MAX_TOKENS`）。
+  - `callGeminiAPI()` 於消耗每日配額前檢查 `externalSignal?.aborted`，取消請求不再虛扣次數；並將個案資料包入 `<case_profile>` XML 隔離邊界。
+- **保險箱遷移、設定同步與語音引擎競態修復（`db.js`、`sanitize.js`、`vaultController.js`、`speechEngine.js`）**：
+  - 補全 `RehabCounselorDB.migrateFromLocalStorage()` 對 `LS_PRACTICE`（`rehab_practice_attempts`）之遷移與讀回驗證；`EXPORTABLE_SETTINGS` 更新納入 `rehab_theme`、`rehab_voice_input_mode`、`rehab_daily_call_cap` 並移除已廢棄 `rehab_locale`；還原 `theoryProgress` 統一經 `sanitizeTheoryProgress()` 清洗。
+  - `speechEngine.js` 引入請求序號與 `AbortController`，打斷或過期之 MiniMax TTS 回傳時立即 `URL.revokeObjectURL()` 釋放 Blob 記憶體且不播錯音；`recognition.start()` 異常時妥善重設 `isRecording` 狀態。
+- **介面一致與資料隔離（`state.js`、`dashboardView.js`、`router.js`、`icfAssessmentView.js`、`roleplayView.js`）**：
+  - 全站側欄與儀表板「實戰艙」圖示統一為 `fa-user-doctor`（移除殘留 `fa-user-ninja`）並清除死欄位 `quoteIntervalId`。
+  - `router.js` 支援深淺色主題持久化至 `rehab_theme`、程式化跳轉同步更新側欄 `.active` 與 `aria-current="page"`（`syncSidebarActiveNav()`），以及 `onvoiceschanged` 只局部更新 `#set-voice` 選單避免清空使用者輸入。
+  - `icfAssessmentView.js` 補上缺少 `icf_factors` 的空狀態防呆頁，並更新按鈕與副標文案（「六大評估維度」、「核對 ICF 分類結果」）。
+  - `roleplayView.js` 與 `sanitize.js` 將督導對弈注入指令獨立存放於 `history[].promptModifiers`，不再混入同工發言逐字稿 `text`。
+
+### ✅ 驗證結果
+- **回歸單元測試**：新增 `tests/audit_p1_p2_fixes.test.mjs`（6 項專項回歸測試），`npm run check` 全數 **71/71** 通過（29 支 JS 無循環 DAG）。
+- **Vite 建置與 E2E**：`npm run build` 通過（`373ms`）；Playwright Chromium **10/10** E2E 實測全數通過（`1.1m`）。
+
+---
+
 ## [v20261212_v38_phase3_crypto_tablet_classroom] - 2026-12-12（香港時間）
 ### 🎯 里程碑背景
 完成 `System Audit & Upgrade Plan` Phase 3 最後兩項工作：**項目 5（機構級本機加密備份）**與**項目 6（平板橫向分割畫面、手機單欄響應式優化與小組課室研討工具）**，補全無後端架構下的機構資料加密交換與實體工作坊現場教學支援。
