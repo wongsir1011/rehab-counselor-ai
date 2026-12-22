@@ -14,13 +14,30 @@ export function startICFAssessment(selectedCase) {
 
   const title = document.getElementById("view-title");
   const subtitle = document.getElementById("view-subtitle");
-  title.textContent = `ICF 個案全人分析：${selectedCase.name}`;
-  subtitle.textContent = `請小組或同工個人，將左側案主背景特徵，分類拖放到右側正確的 ICF 五大評估維度中。`;
+  const safeName = (selectedCase && typeof selectedCase.name === "string" && selectedCase.name.trim()) ? selectedCase.name.trim() : "未命名個案";
+  title.textContent = `ICF 個案全人分析：${safeName}`;
+  subtitle.textContent = `請小組或同工個人，將左側案主背景特徵，分類拖放到右側正確的 ICF 六大評估維度中。`;
 
   const mount = document.getElementById("content-view-mount");
-  
+  const rawFactors = Array.isArray(selectedCase?.icf_factors) ? selectedCase.icf_factors.filter(f => f && typeof f.text === "string" && f.text.trim()) : [];
+  if (rawFactors.length === 0) {
+    mount.innerHTML = `
+      <div class="glass-card" style="max-width:560px; margin:40px auto; padding:28px; text-align:center; display:flex; flex-direction:column; gap:14px; align-items:center;">
+        <i class="fa-solid fa-layer-group" style="font-size:2rem; color:var(--accent-cyan);"></i>
+        <h3 style="font-size:1.05rem; font-weight:800; color:var(--text-bright);">「${escHtml(safeName)}」尚未配置 ICF 特徵因子</h3>
+        <p style="font-size:0.84rem; color:var(--text-muted); line-height:1.6;">
+          此個案未帶有可分類的 <code>icf_factors</code> 清單（常見於自定義精簡匯入個案），因此暫不提供 ICF 矩陣分類練習。
+        </p>
+        <button type="button" class="btn btn-primary" id="icf-empty-back-btn"><i class="fa-solid fa-arrow-left"></i> 返回個案大廳</button>
+      </div>
+    `;
+    const backBtn = document.getElementById("icf-empty-back-btn");
+    if (backBtn) backBtn.addEventListener("click", () => switchView("arena", { skipUnsavedGuard: true }));
+    return;
+  }
+
   // Prepare dynamic list of factor tags in random order
-  const factors = [...selectedCase.icf_factors].sort(() => Math.random() - 0.5);
+  const factors = [...rawFactors].sort(() => Math.random() - 0.5);
 
   mount.innerHTML = `
     <div class="icf-interactive-board">
@@ -88,7 +105,7 @@ export function startICFAssessment(selectedCase) {
 
         <!-- Submit Evaluation bar -->
         <div style="display:flex; justify-content:flex-end; gap:12px;">
-          <button class="btn btn-primary" id="icf-submit-analysis-btn">提交 AI 診斷評估</button>
+          <button class="btn btn-primary" id="icf-submit-analysis-btn">核對 ICF 分類結果</button>
           <button class="btn" id="icf-cancel-btn">取消返回</button>
         </div>
 

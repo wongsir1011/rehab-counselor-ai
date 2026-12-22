@@ -15,10 +15,9 @@ export function generateLongitudinalChartHTML(historySessions) {
   let dataPoints = [];
   let isSimulated = false;
 
-  // Milestone 7：門檻改看**已評估**場次。舊版看 historySessions.length，兩場離線
-  // 示範面談就會被當成「有真實資料」→ 抽掉「模擬引導線」徽章，而 dataPoints 經
-  // filter(hasEvaluation) 後是空陣列，畫出一張無徽章、無資料點卻聲稱屬於同工的圖。
-  const evaluatedForTrend = historySessions.filter(hasEvaluation);
+  // Milestone 7：門檻改看**已評估**場次。state.historySessions 為由新到舊排列，
+  // 繪製縱向成長趨勢圖須反轉為由舊到新（左舊右新），才能正確反映進步方向。
+  const evaluatedForTrend = historySessions.filter(hasEvaluation).slice().reverse();
   if (evaluatedForTrend.length < 2) {
     isSimulated = true;
     dataPoints = [
@@ -30,8 +29,9 @@ export function generateLongitudinalChartHTML(historySessions) {
     dataPoints = evaluatedForTrend.map((session, index) => {
       const s = session.report.scores;
       const avg = Math.round((s.empathy + s.changeTalk + s.actFlexibility + s.icfAccuracy + s.actionPlanning) / 5);
+      const rawName = typeof session.caseName === "string" ? session.caseName : "";
       return {
-        label: session.caseName.split(" ")[0] || (`會話 ${index + 1}`),
+        label: rawName.split(" ")[0] || (`會話 ${index + 1}`),
         avg: avg,
         empathy: s.empathy,
         act: s.actFlexibility
@@ -82,7 +82,7 @@ export function generateLongitudinalChartHTML(historySessions) {
   for (let i = 0; i < pointsCount; i++) {
     const x = getX(i);
     gridLines += `<line x1="${x}" y1="${paddingTop}" x2="${x}" y2="${paddingTop + chartHeight}" stroke="var(--illustration-line-faint)" stroke-dasharray="3,3" />`;
-    xLabels += `<text x="${x}" y="${height - 15}" fill="var(--text-muted)" font-size="10" text-anchor="middle" font-family="'Outfit', sans-serif" font-weight="600">${dataPoints[i].label}</text>`;
+    xLabels += `<text x="${x}" y="${height - 15}" fill="var(--text-muted)" font-size="10" text-anchor="middle" font-family="'Outfit', sans-serif" font-weight="600">${escHtml(dataPoints[i].label)}</text>`;
   }
 
   // Horizontal grids (0, 20, 40, 60, 80, 100)

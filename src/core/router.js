@@ -159,9 +159,18 @@ export async function initApp() {
   initNavigation();
   initThemeToggle();
   initSpeechEngine(() => {
-    if (state.activeView === "settings" && registeredViews.settings) {
-      const mount = document.getElementById("content-view-mount");
-      if (mount) registeredViews.settings(mount);
+    if (state.activeView === "settings") {
+      const voiceSelect = document.getElementById("set-voice");
+      if (voiceSelect) {
+        const currentVal = voiceSelect.value || state.selectedVoiceName || "";
+        const hkVoices = state.voices.filter(v => v.lang === "zh-HK" || v.lang === "zh-Hant-HK" || v.name.toLowerCase().includes("hong kong"));
+        voiceSelect.innerHTML = `<option value="">預設系統廣東話聲音 (Auto HK Voice)</option>` + hkVoices.map(v =>
+          `<option value="${escapeHtmlText(v.name)}">${escapeHtmlText(v.name)} (${escapeHtmlText(v.lang)})</option>`
+        ).join("");
+        if ([...voiceSelect.options].some(o => o.value === currentVal)) {
+          voiceSelect.value = currentVal;
+        }
+      }
     }
   });
 
@@ -293,13 +302,34 @@ export function renderVaultDegradedBanner() {
 
 export function initThemeToggle() {
   const btn = document.getElementById("theme-toggle-btn");
+  const applyThemeUI = (theme) => {
+    const cleanTheme = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", cleanTheme);
+    if (btn) {
+      btn.innerHTML = cleanTheme === "dark"
+        ? '<i class="fa-solid fa-moon" aria-hidden="true"></i>'
+        : '<i class="fa-solid fa-sun" aria-hidden="true"></i>';
+      btn.setAttribute("aria-pressed", cleanTheme === "light" ? "true" : "false");
+    }
+  };
+
+  applyThemeUI(state.theme);
   if (!btn) return;
   btn.addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";
-    document.documentElement.setAttribute("data-theme", state.theme);
-    btn.innerHTML = state.theme === "dark" 
-      ? '<i class="fa-solid fa-moon"></i>' 
-      : '<i class="fa-solid fa-sun"></i>';
+    safeWriteStorage("rehab_theme", state.theme);
+    applyThemeUI(state.theme);
+  });
+}
+
+export function syncSidebarActiveNav(viewName) {
+  const navTarget = (viewName === "roleplay" || viewName === "icf_board") ? "arena" : viewName;
+  const items = document.querySelectorAll(".nav-item[data-target]");
+  items.forEach(nav => {
+    const isMatch = nav.getAttribute("data-target") === navTarget;
+    nav.classList.toggle("active", isMatch);
+    if (isMatch) nav.setAttribute("aria-current", "page");
+    else nav.removeAttribute("aria-current");
   });
 }
 
@@ -309,18 +339,7 @@ export function initNavigation() {
     item.addEventListener("click", (e) => {
       e.preventDefault();
       const target = item.getAttribute("data-target");
-
-      // Milestone 8：高亮**必須**等 switchView 回報成功才移動。
-      // 舊版先換 class 再切換，未完成面談的守衛一旦攔下，
-      // 高亮就會停在一個同工根本沒去成的頁面上。
-      if (switchView(target) === false) return;
-
-      items.forEach(nav => {
-        nav.classList.remove("active");
-        nav.removeAttribute("aria-current");
-      });
-      item.classList.add("active");
-      item.setAttribute("aria-current", "page");
+      switchView(target);
     });
   });
 }
@@ -401,6 +420,7 @@ export function switchView(viewName, opts = {}) {
   }
 
   state.activeView = viewName;
+  syncSidebarActiveNav(viewName);
   const mount = document.getElementById("content-view-mount");
   const title = document.getElementById("view-title");
   const subtitle = document.getElementById("view-subtitle");

@@ -1,5 +1,5 @@
 // RehabCounselor AI - IndexedDB Storage Engine (Large-capacity Local Persistence)
-import { sanitizeImportedCase, sanitizeSessionRecord, sanitizePracticeAttempt, sanitizeUserName, safeWriteStorage } from "./sanitize.js";
+import { sanitizeImportedCase, sanitizeSessionRecord, sanitizePracticeAttempt, sanitizeTheoryProgress, sanitizeUserName, safeWriteStorage } from "./sanitize.js";
 
 const DB_NAME = "RehabCounselorDB";
 // Milestone 12 / D26：升版至 v2 新增 practice_attempts object store。
@@ -22,11 +22,13 @@ const BACKUP_VERSION = "2.2.0";
 // ⚠️ 蓄意排除 rehab_gemini_api_key / rehab_minimax_api_key / rehab_minimax_group_id：
 //    備份檔會被下載、轉寄、上傳雲端，絕不可挾帶 API 金鑰（PRD 資料私隱約束）。
 const EXPORTABLE_SETTINGS = [
-  "rehab_locale",
+  "rehab_theme",
   "rehab_selected_model",
   "rehab_tts_engine",
   "rehab_selected_voice",
   "rehab_recognition_lang",
+  "rehab_voice_input_mode",
+  "rehab_daily_call_cap",
   "rehab_speech_muted",
   "rehab_sound_enabled",
   "rehab_minimax_male_timbre",
@@ -447,16 +449,20 @@ export class RehabCounselorDB {
 
     const lsSessions = readArray(LS_SESSIONS).map((s, i) => withId(s, "session", i)).filter(Boolean);
     const lsCustom = readArray(LS_CUSTOM).map((c, i) => withId(c, "case", i)).filter(Boolean);
+    const lsPractice = readArray(LS_PRACTICE)
+      .map((p, i) => withId(p, "attempt", i))
+      .map(sanitizePracticeAttempt)
+      .filter(Boolean);
 
-    if (lsSessions.length === 0 && lsCustom.length === 0) {
+    if (lsSessions.length === 0 && lsCustom.length === 0 && lsPractice.length === 0) {
       const flag = await this.getMeta(MIGRATION_FLAG);
       if (!flag || !flag.done) {
-        await this.setMeta(MIGRATION_FLAG, { done: true, at: new Date().toISOString(), sessions: 0, customCases: 0 });
+        await this.setMeta(MIGRATION_FLAG, { done: true, at: new Date().toISOString(), sessions: 0, customCases: 0, practiceAttempts: 0 });
       }
       return { migrated: false, reason: "empty" };
     }
 
-    // 1. 寫入 IndexedDB。saveSession/saveCustomCase 失敗時回傳 false，必須攔截，
+    // 1. 寫入 IndexedDB。saveSession/saveCustomCase/savePracticeAttempt 失敗時回傳 false，必須攔截，
     //    否則會在資料尚未落地的情況下往下走到刪除 localStorage 那一步。
     for (const s of lsSessions) {
       const ok = await this.saveSession(s);
@@ -466,20 +472,27 @@ export class RehabCounselorDB {
       const ok = await this.saveCustomCase(c);
       if (!ok) throw new Error(`遷移中斷：自定義個案 ${c.id} 寫入 IndexedDB 失敗，已保留 localStorage 原始資料。`);
     }
+    for (const p of lsPractice) {
+      const ok = await this.savePracticeAttempt(p);
+      if (!ok) throw new Error(`遷移中斷：練習紀錄 ${p.id} 寫入 IndexedDB 失敗，已保留 localStorage 原始資料。`);
+    }
 
     // 2. 讀回驗證：來源每一筆 id 都必須在 IndexedDB 找得到，才允許刪除來源。
-    const [afterSessions, afterCases] = await Promise.all([
+    const [afterSessions, afterCases, afterPractice] = await Promise.all([
       this.getAllSessions(),
-      this.getAllCustomCases()
+      this.getAllCustomCases(),
+      this.getAllPracticeAttempts()
     ]);
     const sessionIds = new Set(afterSessions.map((s) => s.id));
     const caseIds = new Set(afterCases.map((c) => c.id));
+    const practiceIds = new Set(afterPractice.map((p) => p.id));
     const missingSessions = lsSessions.filter((s) => !sessionIds.has(s.id));
     const missingCases = lsCustom.filter((c) => !caseIds.has(c.id));
+    const missingPractice = lsPractice.filter((p) => !practiceIds.has(p.id));
 
-    if (missingSessions.length > 0 || missingCases.length > 0) {
+    if (missingSessions.length > 0 || missingCases.length > 0 || missingPractice.length > 0) {
       throw new Error(
-        `遷移驗證失敗：${missingSessions.length} 筆面談紀錄、${missingCases.length} 個自定義個案未能寫入 IndexedDB。` +
+        `遷移驗證失敗：${missingSessions.length} 筆面談紀錄、${missingCases.length} 個自定義個案、${missingPractice.length} 筆練習紀錄未能寫入 IndexedDB。` +
         `localStorage 原始資料已保留，未執行刪除。`
       );
     }
@@ -488,15 +501,17 @@ export class RehabCounselorDB {
     //    ADR-0005 要解決的容量問題若少了它就等於沒做。
     localStorage.removeItem(LS_SESSIONS);
     localStorage.removeItem(LS_CUSTOM);
+    localStorage.removeItem(LS_PRACTICE);
 
     await this.setMeta(MIGRATION_FLAG, {
       done: true,
       at: new Date().toISOString(),
       sessions: lsSessions.length,
-      customCases: lsCustom.length
+      customCases: lsCustom.length,
+      practiceAttempts: lsPractice.length
     });
 
-    return { migrated: true, sessions: lsSessions.length, customCases: lsCustom.length };
+    return { migrated: true, sessions: lsSessions.length, customCases: lsCustom.length, practiceAttempts: lsPractice.length };
   }
 
   // ==========================================================================
@@ -641,7 +656,7 @@ export class RehabCounselorDB {
       safeWriteStorage("rehab_unlocked_achievements", JSON.stringify(cleanAch));
     }
     if (data.theoryProgress !== undefined && data.theoryProgress && typeof data.theoryProgress === "object" && !Array.isArray(data.theoryProgress)) {
-      safeWriteStorage("rehab_theory_progress", JSON.stringify(data.theoryProgress));
+      safeWriteStorage("rehab_theory_progress", JSON.stringify(sanitizeTheoryProgress(data.theoryProgress)));
     }
 
     if (data.settings && typeof data.settings === "object") {

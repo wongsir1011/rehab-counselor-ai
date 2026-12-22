@@ -43,7 +43,7 @@ It still deliberately **omits motivational quotes** — interface garnish is not
 | `src/utils/sanitize.js` | Shared XSS escaping, case/session/report/practice-attempt allow-list sanitizers, safe localStorage helpers |
 | `src/utils/exportReport.js` | Markdown & standalone print-ready A4 HTML/PDF supervision report exporters embedding SVG radar, dual notes & turn-by-turn `coachHint` |
 | `vercel.json` | Vite deployment config, strict HTTP security headers (CSP `script-src 'self'`, `worker-src 'self'`), and `no-cache` for `/sw.js` |
-| `tests/*.test.mjs` | Zero-dependency Node unit, security, PWA, Part B & Phase 3 DAG tests (`npm test`, 65 tests) |
+| `tests/*.test.mjs` | Zero-dependency Node unit, security, PWA, Part B, Phase 3 & P1/P2 audit DAG tests (`npm test`, 71 tests) |
 | `playwright.config.mjs` | Playwright headless Chromium config for `npm run test:e2e` |
 | `vite.config.js` / `package.json` | Lightweight Vite bundler & npm scripts (`dev`, `build`, `test`, `check`) |
 | `check_syntax.py` | Project's own syntax gate — run via `npm run check` |
@@ -70,7 +70,7 @@ Local dev server (Vite HMR):
 npm run dev
 ```
 
-Full verification gate (syntax + asset resolution + 65 unit/security/DAG/PWA/Part-B/Phase-3 tests + production build + 10 browser E2E tests):
+Full verification gate (syntax + asset resolution + 71 unit/security/DAG/PWA/Part-B/Phase-3 tests + production build + 10 browser E2E tests):
 ```bash
 npm run check && npm run build && npm run test:e2e
 ```

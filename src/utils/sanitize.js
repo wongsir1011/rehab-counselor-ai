@@ -230,6 +230,13 @@ export function sanitizeSessionRecord(raw) {
             if (typeof h.audioDurationSec === "number" && Number.isFinite(h.audioDurationSec) && h.audioDurationSec > 0) {
               entry.audioDurationSec = Math.min(300, Math.max(1, Math.round(h.audioDurationSec)));
             }
+            if (Array.isArray(h.promptModifiers)) {
+              const mods = h.promptModifiers
+                .filter(m => typeof m === "string" && m.trim())
+                .slice(0, 10)
+                .map(m => m.trim().slice(0, 300));
+              if (mods.length > 0) entry.promptModifiers = mods;
+            }
           } else {
             if (h.scripted === true) entry.scripted = true;
             if (typeof h.coachHint === "string" && h.coachHint.trim()) {
@@ -312,6 +319,22 @@ export function safeRemoveStorage(key) {
     console.warn(`[Storage] 移除 ${key} 失敗：`, e);
     return false;
   }
+}
+
+/**
+ * Normalize/sanitize theory progress flags from storage or backup payloads.
+ */
+export function sanitizeTheoryProgress(raw) {
+  const modules = ["act", "mi", "icf"];
+  const steps = ["info", "flashcards", "test"];
+  const src = (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
+  const out = {};
+  for (const m of modules) {
+    const mod = (src[m] && typeof src[m] === "object") ? src[m] : {};
+    out[m] = {};
+    for (const step of steps) out[m][step] = !!mod[step];
+  }
+  return out;
 }
 
 const PRACTICE_KINDS = new Set(["mi_drill", "act_test", "icf_sandbox", "case_created"]);

@@ -1,7 +1,7 @@
 # Architecture: RehabCounselor AI
 
 > **Status**: Living Architecture Document (SSOT for Code Structure & Technical Design)  
-> **Last Reconciled**: 2026-12-12 HKT (UTC+8) — Phase 3 項目 5「機構級本機加密備份（Web Crypto API）」與項目 6「平板橫向分割畫面、手機直向堆疊與小組投影研討工具」完成：新增 `src/utils/vaultCrypto.js`（原生 `AES-256-GCM + PBKDF2-HMAC-SHA256` 250k 次疊代金鑰派生與加密信封 `.enc.json`）與 `src/core/classroomTools.js`（先隱藏參考答案與一鍵揭曉、1/3/5 分鐘討論計時、投影全螢幕專注模式），串接無 `window.prompt()` 的無障礙密碼彈窗、平板（`769px–1180px`）分割佈局與手機（`<=768px`）單欄面談室；全站共 27 支無循環 live JS 模組、65 項自動化單元測試與 10 項真實 Chromium Playwright E2E 測試。
+> **Last Reconciled**: 2026-12-13 HKT (UTC+8) — 完成全系統審計 **P1/P2 立即止血包**（v39）：修正縱向趨勢圖時間反轉與 SVG `escHtml()` 逸出、Gemini `extractGeminiResponseText()` 思考區塊與安全過濾攔截、Pre-abort 額度保護、`<case_profile>` 提示邊界隔離、IndexedDB `LS_PRACTICE` 遷移與主題／語音模式備份、MiniMax TTS 競態與 Blob URL 清理、側欄導覽同步、`onvoiceschanged` 局部更新與 ICF 空因子防呆；全站維持 27 支無循環 live JS 模組，通過 71 項單元測試與 10 項真實 Chromium Playwright E2E 測試。
 
 ---
 

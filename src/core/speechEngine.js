@@ -55,20 +55,41 @@ export function stopRecording() {
 }
 
 export function clearAllSpeakingStates() {
-  document.querySelectorAll(".chat-bubble.bubble-ai.is-speaking").forEach(b => {
-    b.classList.remove("is-speaking");
-  });
-  const avatar = document.getElementById("rp-active-avatar");
-  if (avatar) {
-    avatar.classList.remove("speaking-pulse");
+  activeSpeechSeq += 1;
+  if (activeTtsAbortController) {
+    try { activeTtsAbortController.abort(); } catch (e) {}
+    activeTtsAbortController = null;
+  }
+  if (typeof document !== "undefined") {
+    document.querySelectorAll(".chat-bubble.bubble-ai.is-speaking").forEach(b => {
+      b.classList.remove("is-speaking");
+    });
+    const avatar = document.getElementById("rp-active-avatar");
+    if (avatar) {
+      avatar.classList.remove("speaking-pulse");
+    }
   }
   state.activeUtterance = null;
+  releaseActiveAudioElement();
+}
+
+let activeSpeechSeq = 0;
+let activeTtsAbortController = null;
+let activeAudioObjectUrl = null;
+
+function releaseActiveAudioElement() {
   if (state.activeAudioElement) {
     try {
       state.activeAudioElement.pause();
       state.activeAudioElement.currentTime = 0;
     } catch (e) {}
     state.activeAudioElement = null;
+  }
+  if (activeAudioObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioObjectUrl);
+    } catch (e) {}
+    activeAudioObjectUrl = null;
   }
 }
 
@@ -142,7 +163,7 @@ export function appendMiniMaxLog(line) {
 /**
  * MiniMax 廣東話神經語音合成 API (REST API v2) 帶全程診斷記錄
  */
-export async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn = false) {
+export async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn = false, externalSignal = null) {
   const cleanKey = (apiKey || "").replace(/^Bearer\s+/i, "").trim();
   let userGid = (groupId || "").trim();
   const autoGid = extractGroupIdFromJwt(cleanKey);
@@ -227,6 +248,11 @@ export async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn 
   let attemptCount = 0;
 
   for (const { baseUrl, gid, curVoice, modelName } of attempts.slice(0, MAX_MINIMAX_ATTEMPTS)) {
+    if (externalSignal && externalSignal.aborted) {
+      const abortErr = new Error("TTS 請求已取消");
+      abortErr.name = "AbortError";
+      throw abortErr;
+    }
     attemptCount++;
     const targetUrl = gid ? `${baseUrl}?GroupId=${encodeURIComponent(gid)}` : baseUrl;
     // P0 / D8 隱私修復：日誌 URL 遮蔽 GroupId 值，絕不把明文帳號識別寫進診斷視窗。
@@ -235,7 +261,15 @@ export async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn 
     appendMiniMaxLog(`參數: model=${modelName}, voice_id=${curVoice}, textLen=${text.length}`);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), MINIMAX_TIMEOUT_MS);
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, MINIMAX_TIMEOUT_MS);
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
 
     try {
       const payload = {
@@ -267,6 +301,7 @@ export async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn 
         signal: controller.signal
       });
       clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
 
       appendMiniMaxLog(`HTTP 回應狀態: ${response.status} ${response.statusText}`);
 
@@ -303,6 +338,12 @@ export async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn 
       }
     } catch (err) {
       clearTimeout(timeoutId);
+      if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+      if ((externalSignal && externalSignal.aborted) || (!timedOut && err && err.name === "AbortError")) {
+        const abortErr = new Error("TTS 請求已取消");
+        abortErr.name = "AbortError";
+        throw abortErr;
+      }
       const normalizedErr = (err && err.name === "AbortError")
         ? new Error(`MiniMax 請求逾時（超過 ${MINIMAX_TIMEOUT_MS / 1000} 秒）`)
         : err;
@@ -328,26 +369,20 @@ export async function fetchMiniMaxTTSAudio(text, voiceId, apiKey, groupId, isCn 
  * 廣東話雙引擎語音朗讀路由器 (MiniMax Neural TTS + Native Web Speech Fallback)
  */
 export async function speakCantonese(text, bubbleEl = null, forcePlay = false) {
-  // 停止正在播放的所有語音
+  // 停止正在播放的所有語音並使舊的非同步 TTS 請求失效
   if (typeof window !== "undefined" && window.speechSynthesis) {
     window.speechSynthesis.cancel();
   }
-  if (state.activeAudioElement) {
-    try {
-      state.activeAudioElement.pause();
-      state.activeAudioElement.currentTime = 0;
-    } catch (e) {}
-    state.activeAudioElement = null;
-  }
   clearAllSpeakingStates();
-  
+
   if (state.isSpeechMuted && !forcePlay) {
     return;
   }
-  
+
   const cleanText = text.replace(/【.*】/g, "").replace(/\（.*?\）/g, "").replace(/\(.*?\)/g, "").trim();
   if (!cleanText) return;
 
+  const mySeq = activeSpeechSeq;
   const isFemaleCase = state.activeCase && (state.activeCase.gender === "女" || state.activeCase.gender === "Female");
 
   // 1. 如果啟用了 MiniMax 且已配置 API Key，優先使用 MiniMax 高品質廣東話
@@ -357,9 +392,12 @@ export async function speakCantonese(text, bubbleEl = null, forcePlay = false) {
       ? (state.minimaxFemaleTimbre || "cantonese_female") 
       : (state.minimaxMaleTimbre || "cantonese_male");
 
+    const ttsController = new AbortController();
+    activeTtsAbortController = ttsController;
+
     try {
       if (bubbleEl) bubbleEl.classList.add("is-speaking");
-      const avatar = document.getElementById("rp-active-avatar");
+      const avatar = typeof document !== "undefined" ? document.getElementById("rp-active-avatar") : null;
       if (avatar) avatar.classList.add("speaking-pulse");
 
       const audioUrl = await fetchMiniMaxTTSAudio(
@@ -367,36 +405,58 @@ export async function speakCantonese(text, bubbleEl = null, forcePlay = false) {
         voiceId,
         state.minimaxApiKey,
         state.minimaxGroupId,
-        isCn
+        isCn,
+        ttsController.signal
       );
+
+      if (activeTtsAbortController === ttsController) activeTtsAbortController = null;
+
+      // 請求返回期間若已被新語音、切頁或靜音取代，立即回收 Blob URL 並停止播放
+      if (mySeq !== activeSpeechSeq || (state.isSpeechMuted && !forcePlay)) {
+        try { URL.revokeObjectURL(audioUrl); } catch (e) {}
+        return;
+      }
 
       const audio = new Audio(audioUrl);
       state.activeAudioElement = audio;
+      activeAudioObjectUrl = audioUrl;
 
       audio.onended = () => {
         if (state.activeAudioElement === audio) {
-          state.activeAudioElement = null;
+          releaseActiveAudioElement();
           if (bubbleEl) bubbleEl.classList.remove("is-speaking");
           if (avatar) avatar.classList.remove("speaking-pulse");
+        } else {
+          try { URL.revokeObjectURL(audioUrl); } catch (e) {}
         }
-        URL.revokeObjectURL(audioUrl);
       };
 
       audio.onerror = (e) => {
         console.warn("MiniMax Audio playback error, falling back to Web Speech:", e);
+        const stillCurrent = (mySeq === activeSpeechSeq && state.activeAudioElement === audio);
         if (state.activeAudioElement === audio) {
-          state.activeAudioElement = null;
+          releaseActiveAudioElement();
+        } else {
+          try { URL.revokeObjectURL(audioUrl); } catch (e2) {}
         }
-        URL.revokeObjectURL(audioUrl);
-        speakWebSpeech(cleanText, bubbleEl, forcePlay);
+        if (stillCurrent) speakWebSpeech(cleanText, bubbleEl, forcePlay);
       };
 
       await audio.play();
       return;
     } catch (err) {
+      if (activeTtsAbortController === ttsController) activeTtsAbortController = null;
+      releaseActiveAudioElement();
+      if (mySeq !== activeSpeechSeq || (err && err.name === "AbortError")) {
+        return;
+      }
       console.warn("MiniMax TTS Request failed, falling back to Web Speech:", err);
       // 降級使用原生 Web Speech 播放
     }
+  }
+
+  if (mySeq !== activeSpeechSeq || (state.isSpeechMuted && !forcePlay)) {
+    return;
   }
 
   // 2. 原生 Web Speech 引擎回退
@@ -878,6 +938,10 @@ export function initVoiceRecognition(inputEl, { onAudioTurnReady } = {}) {
         recognition.start();
       } catch (err) {
         console.error(err);
+        state.isRecording = false;
+        resetRecordingUI();
+        statusText.textContent = `語音識別未能啟動：${err?.message || "請重試或改用文字輸入"}`;
+        statusText.style.color = "var(--accent-rose)";
       }
     }
   });
